@@ -59,8 +59,8 @@ function shell() {
       <button data-nav="notes"><span class="pill">${ic('book')}</span>Diario</button>
       <button data-nav="projects"><span class="pill">${ic('proj')}</span>Progetti</button>
       <button data-nav="vault" class="navx"><span class="pill">${ic('key')}</span><span class="nl">I miei secrets</span><span class="ns">Secrets</span></button>
+      <button data-nav="secrets" class="navx"><span class="pill">${ic('shield')}</span><span class="nl">Foglio segreto</span><span class="ns">Foglio</span></button>
       <button data-nav="access" class="navx"><span class="pill">${ic('mail')}</span><span class="nl">Secrets clienti</span><span class="ns">Clienti</span></button>
-      <button data-nav="secrets" class="navx"><span class="pill">${ic('shield')}</span><span class="nl">Foglio segreti</span><span class="ns">Foglio</span></button>
       <button data-nav="search"><span class="pill">${ic('search')}</span>Cerca</button>
       <button data-nav="settings" class="navx"><span class="pill">${ic('sliders')}</span>Impostazioni</button>
       <button data-nav="more" class="navmore" aria-label="Altre sezioni"><span class="pill">${ic('more')}</span>Altro</button>
@@ -84,8 +84,8 @@ async function moreMenu() {
   const v = app.R && app.R.view;
   const a = await choose('Altro', [
     { label: 'I miei secrets', icon: 'key', value: 'vault' },
+    { label: 'Foglio segreto', icon: 'shield', value: 'secrets', hint: secrets.dirty() ? 'Modifiche non salvate' : '' },
     { label: 'Secrets clienti', icon: 'mail', value: 'access' },
-    { label: 'Foglio segreti', icon: 'shield', value: 'secrets', hint: secrets.dirty() ? 'Modifiche non salvate' : '' },
     { label: 'Impostazioni', icon: 'sliders', value: 'settings' },
     settings.isDark() ? { label: 'Tema chiaro', icon: 'sun', value: 'theme' } : { label: 'Tema scuro', icon: 'moon', value: 'theme' },
     { sep: true },
@@ -255,7 +255,7 @@ app.zrelock = async (ask = false) => {
 app.lock = async (expired = false, { auto = false } = {}) => {
   if (!S.space) return;
   if (!expired && !auto && vault.dirty() && !await confirmDialog('Secret non salvato', 'Stai modificando una voce di «I miei secrets»: bloccando perdi le modifiche.', { ok: 'Blocca comunque', danger: true })) return;
-  if (!expired && !auto && secrets.dirty() && !await confirmDialog('Segreti non salvati', 'Nel foglio «I miei segreti» ci sono modifiche non salvate: bloccando le perdi.', { ok: 'Blocca comunque', danger: true })) return;
+  if (!expired && !auto && secrets.dirty() && !await confirmDialog('Segreti non salvati', 'Nel «Foglio segreto» ci sono modifiche non salvate: bloccando le perdi.', { ok: 'Blocca comunque', danger: true })) return;
   // «Blocca» scelto a mano su un dispositivo ricordato: lo dimentica, altrimenti si riaprirebbe da solo.
   if (!expired && S.remembered) { await forgetRemember(); toast('Questo dispositivo non è più ricordato: al prossimo accesso servirà la password.'); }
   notes.flush(); tasks.flush(); projects.flush();
@@ -563,7 +563,7 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !mod) {
     if (k === 'n') { e.preventDefault(); notes.newPage(); return; }
     if (k === 't') { e.preventDefault(); tasks.quickAdd(); return; }
-    if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) { e.preventDefault(); go({ view: ['tasks', 'notes', 'vault', 'access', 'secrets', 'search', 'settings', 'projects'][+k - 1] }); return; }
+    if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) { e.preventDefault(); go({ view: ['tasks', 'notes', 'vault', 'secrets', 'access', 'search', 'settings', 'projects'][+k - 1] }); return; }
   }
   if (k === 'escape' && !isOverlayOpen() && !typing) {
     if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.proj && app.R.view === 'projects') go({ proj: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });

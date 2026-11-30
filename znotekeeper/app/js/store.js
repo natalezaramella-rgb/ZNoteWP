@@ -60,7 +60,7 @@ export function settings() {
 }
 
 // ---------- password dei segreti (1.10.0) ----------
-// Foglio segreti e Secrets clienti hanno, dentro la cifratura dello spazio, una seconda cifratura con una chiave
+// Foglio segreto e Secrets clienti hanno, dentro la cifratura dello spazio, una seconda cifratura con una chiave
 // aperta solo dalla password dei segreti. Le chiavi private di «I miei secrets» sono chiuse allo stesso modo.
 export const PROT = new Set(['secret', 'access']);
 export const zActive = () => !!settings().zlock;
@@ -72,7 +72,7 @@ export async function sealFor(id, kind, d, zk) {
   if (!zk) throw new Error('La sezione protetta è bloccata: sbloccala per salvare.');
   return { z: await zk.encItem(id, d) };
 }
-/** Toglie le due cifrature da un dato grezzo (anche dalle versioni del Foglio segreti). */
+/** Toglie le due cifrature da un dato grezzo (anche dalle versioni del Foglio segreto). */
 export async function openData(id, raw) {
   const d = await S.space.decItem(id, raw);
   if (d && d.z) {

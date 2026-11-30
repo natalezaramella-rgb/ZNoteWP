@@ -1,4 +1,4 @@
-// Password dei segreti (1.10.0): Foglio segreti, I miei secrets e Secrets clienti si aprono con una seconda password.
+// Password dei segreti (1.10.0): Foglio segreto, I miei secrets e Secrets clienti si aprono con una seconda password.
 // Non è solo un blocco grafico: quei dati hanno, dentro la cifratura dello spazio, una seconda cifratura con una
 // chiave casuale (ZK) chiusa da questa password e da un suo codice di recupero. La ZK resta in memoria solo per i
 // minuti scelti dall'ultimo uso; poi viene dimenticata e i dati protetti restano in memoria solo cifrati.
@@ -14,7 +14,7 @@ import { codeBlockHTML, bindCodeButtons, pickPositions, checkPositions, prfEval 
 import { rewrapKeys } from './vault.js';
 
 export const VIEWS = ['vault', 'access', 'secrets'];
-const TITLES = { vault: 'I miei secrets', access: 'Secrets clienti', secrets: 'Foglio segreti' };
+const TITLES = { vault: 'I miei secrets', access: 'Secrets clienti', secrets: 'Foglio segreto' };
 const AAD = 'znk-zk';
 const SID = 'secrets';
 export const MINUTES = [[0, 'Ogni volta'], [1, '1 minuto'], [2, '2 minuti'], [5, '5 minuti'], [10, '10 minuti'], [15, '15 minuti'], [30, '30 minuti'], [60, '1 ora'], [240, '4 ore']];
@@ -101,7 +101,7 @@ export function renderPane(el, view) {
     <div class="scroll"><div class="zlock">
       <div class="zl-ic">${ic('lock')}</div>
       <h2>Sezione protetta</h2>
-      <p class="muted">Foglio segreti, I miei secrets e Secrets clienti si aprono con la <b>password dei segreti</b>.</p>
+      <p class="muted">Foglio segreto, I miei secrets e Secrets clienti si aprono con la <b>password dei segreti</b>.</p>
       <form autocomplete="on">
         <input type="text" name="username" autocomplete="username" value="${esc(user + ' (segreti ZNoteKeeper)')}" hidden>
         <input class="field-in" type="password" name="zpw" autocomplete="current-password" placeholder="Password dei segreti" aria-label="Password dei segreti">
@@ -239,7 +239,7 @@ function codeSheet(title, intro, okLabel) {
     const code = C.newRecoveryCode();
     const pos = pickPositions();
     const el = sheet(`<h3>${esc(title)}</h3><p class="muted">${intro}</p>${codeBlockHTML(code, pos)}
-      <form><label class="check-line"><input type="checkbox" name="ack"> <span>Ho salvato il codice. Senza password dei segreti e senza questo codice, Foglio segreti, I miei secrets e Secrets clienti non si possono più aprire.</span></label>
+      <form><label class="check-line"><input type="checkbox" name="ack"> <span>Ho salvato il codice. Senza password dei segreti e senza questo codice, Foglio segreto, I miei secrets e Secrets clienti non si possono più aprire.</span></label>
       <label class="flab">Scrivi i 4 caratteri sottolineati</label><input class="field-in" name="c" autocomplete="off" maxlength="8" style="font-family:var(--f-mono);letter-spacing:.2em;text-transform:uppercase">
       <div class="err"></div><div class="row-end"><button type="button" class="btn ghost" data-close>Annulla</button><button class="btn primary">${esc(okLabel)}</button></div></form>`,
     { onClose: () => { if (!done) res(null); } });
@@ -256,20 +256,20 @@ function codeSheet(title, intro, okLabel) {
 }
 
 // ---------- ricifratura dei dati protetti ----------
-/** Ricifra elementi protetti, versioni del Foglio segreti e chiavi private dei secrets con toZk (o senza: null). */
+/** Ricifra elementi protetti, versioni del Foglio segreto e chiavi private dei secrets con toZk (o senza: null). */
 async function reseal(toZk, note) {
-  // 1) elementi: Foglio segreti (anche nel cestino) e Secrets clienti
+  // 1) elementi: Foglio segreto (anche nel cestino) e Secrets clienti
   const list = [...S.items.values()].filter(it => store.PROT.has(it.kind) && it.d && !it.lazy && !it.purged);
   let i = 0;
   for (const it of list) {
     note(`Cifro gli elementi… ${++i}/${list.length}`);
     await store.save(it.id, { d: it.d, noversion: true }, { quiet: true });
   }
-  // 2) versioni precedenti del Foglio segreti
+  // 2) versioni precedenti del Foglio segreto
   if (store.get(SID)) {
     const meta = await api('GET', `items/${SID}/versions?meta=1`, undefined, { quiet: true });
     for (let k = 0; k < meta.length; k += 10) {
-      note(`Cifro le versioni del Foglio segreti… ${Math.min(k + 10, meta.length)}/${meta.length}`);
+      note(`Cifro le versioni del Foglio segreto… ${Math.min(k + 10, meta.length)}/${meta.length}`);
       const part = await Promise.all(meta.slice(k, k + 10).map(async v => {
         const r = await api('GET', `items/${SID}/versions/${v.id}`, undefined, { quiet: true });
         const d = await store.openData(SID, r.data);
@@ -296,7 +296,7 @@ export async function enableFlow() {
   const pw = await new Promise(res => {
     let done = false;
     const el = sheet(`<h3>Password dei segreti</h3>
-      <p class="muted">Una seconda password, diversa da quella delle note, per <b>Foglio segreti</b>, <b>I miei secrets</b> e <b>Secrets clienti</b>. L'app la chiede quando apri una di queste sezioni dopo il tempo che scegli. I dati di queste sezioni vengono cifrati una seconda volta con una chiave che si apre solo con questa password (o con il suo codice di recupero).</p>
+      <p class="muted">Una seconda password, diversa da quella delle note, per <b>Foglio segreto</b>, <b>I miei secrets</b> e <b>Secrets clienti</b>. L'app la chiede quando apri una di queste sezioni dopo il tempo che scegli. I dati di queste sezioni vengono cifrati una seconda volta con una chiave che si apre solo con questa password (o con il suo codice di recupero).</p>
       <form><label class="flab">Password dei segreti</label><input class="field-in" name="a" type="password" autocomplete="new-password"><div class="meter"><i></i></div>
       <label class="flab">Ripeti</label><input class="field-in" name="b" type="password" autocomplete="new-password">
       <label class="flab">Richiedila se non usi le sezioni da</label><select class="sel" name="m" style="width:100%">${MINUTES.map(([v, l]) => `<option value="${v}" ${v === 5 ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -363,7 +363,7 @@ export async function newCodeFlow() {
 
 export async function disableFlow() {
   if (!active() || busy || !store.canWrite()) return;
-  if (!await confirmDialog('Spegnere la password dei segreti?', 'Foglio segreti, I miei secrets e Secrets clienti torneranno protetti solo dalla password delle note.', { ok: 'Continua', danger: true })) return;
+  if (!await confirmDialog('Spegnere la password dei segreti?', 'Foglio segreto, I miei secrets e Secrets clienti torneranno protetti solo dalla password delle note.', { ok: 'Continua', danger: true })) return;
   const zk = await askCurrent('Spegni la password dei segreti', 'Per conferma, inserisci la password dei segreti.');
   if (!zk) return;
   busy = true;

@@ -126,8 +126,8 @@ function paint(el) {
 
 function zRows(st) {
   const z = st.zlock;
-  if (!z) return row('lock', 'Password dei segreti', 'Spenta. Una seconda password, diversa da quella delle note, per aprire Foglio segreti, I miei secrets e Secrets clienti. Quei dati vengono cifrati una seconda volta con una chiave che si apre solo con questa password.', '<button class="btn primary small needs-net" data-a="z-on">Attiva</button>');
-  return `${row('lock', 'Password dei segreti', `Attiva${z.created ? ' dal ' + esc(fmtWhen(z.created)) : ''}: Foglio segreti, I miei secrets e Secrets clienti sono cifrati anche con questa password. ${S.zk ? 'Ora le sezioni sono aperte.' : 'Ora le sezioni sono chiuse.'}`, S.zk ? btn('z-lock', 'Chiudi ora') : '')}
+  if (!z) return row('lock', 'Password dei segreti', 'Spenta. Una seconda password, diversa da quella delle note, per aprire Foglio segreto, I miei secrets e Secrets clienti. Quei dati vengono cifrati una seconda volta con una chiave che si apre solo con questa password.', '<button class="btn primary small needs-net" data-a="z-on">Attiva</button>');
+  return `${row('lock', 'Password dei segreti', `Attiva${z.created ? ' dal ' + esc(fmtWhen(z.created)) : ''}: Foglio segreto, I miei secrets e Secrets clienti sono cifrati anche con questa password. ${S.zk ? 'Ora le sezioni sono aperte.' : 'Ora le sezioni sono chiuse.'}`, S.zk ? btn('z-lock', 'Chiudi ora') : '')}
     ${row('', 'Richiedila se non le usi da', 'Con «Ogni volta» la chiede quando rientri in una delle tre sezioni da un\'altra parte dell\'app. Il blocco automatico dell\'app chiude comunque anche queste.', `<select id="zmin" class="needs-net">${Z.MINUTES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}
     ${local.bio ? row('finger', 'Impronta o volto anche per i segreti', 'Solo su questo dispositivo, con lo sblocco biometrico dell\'app già attivo.', sw('zbio', local.zbio, 'Impronta per i segreti')) : ''}
     ${row('key', 'Cambia password dei segreti', 'Immediato: i dati non vengono ricifrati.', btn('z-change', 'Cambia', 'ghost needs-net'))}

@@ -483,7 +483,7 @@ mark{background:var(--due-soft);color:inherit;border-radius:3px}
 html,body,.app,.app *{scrollbar-width:none;-ms-overflow-style:none}
 .app ::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 
-/* ---------- 1.6.2: Foglio segreti, scelta della versione ---------- */
+/* ---------- 1.6.2: Foglio segreto, scelta della versione ---------- */
 .sec-vpick{position:relative;display:flex;align-items:center;gap:6px;color:var(--muted);flex:none;min-width:0}
 .sec-vpick select{max-width:min(340px,34vw);min-height:38px;font-size:13px}
 .app:not(.desk) .sec-vpick{width:44px;height:44px;justify-content:center;color:var(--ink);border-radius:12px}
