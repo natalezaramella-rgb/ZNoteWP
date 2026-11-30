@@ -4,7 +4,9 @@ import * as store from './store.js';
 import { S } from './store.js';
 
 export const TK = new Set(['notebook', 'section', 'group', 'page']);
-export const title = it => (it && it.d && it.d.title) || 'Senza titolo';
+// 1.22.0: «Taccuino» è diventato «Diario». Il titolo predefinito salvato prima resta nei dati ma si mostra col nome nuovo.
+const OLD_DEFAULT = 'Il mio taccuino';
+export const title = it => { const t = (it && it.d && it.d.title) || 'Senza titolo'; return t === OLD_DEFAULT ? 'Il mio diario' : t; };
 export const notebooks = () => store.all('notebook').sort(store.bySort);
 const parentOf = it => (it && it.parent_id ? store.get(it.parent_id) : null);
 
@@ -101,7 +103,7 @@ export async function migrate() {
   let def = nbs.find(n => n.d.main) || nbs[0];
   const jobs = [];
   if (!def) {
-    const id = store.create('notebook', null, { title: 'Il mio taccuino', main: true }, { sort: 0 });
+    const id = store.create('notebook', null, { title: 'Il mio diario', main: true }, { sort: 0 });
     jobs.push(Promise.resolve());
     def = store.get(id);
   }

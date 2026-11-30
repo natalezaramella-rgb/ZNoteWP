@@ -52,7 +52,7 @@ export async function importInbox() {
         if (r.mode === 'page' && !section) section = (mailTargets().find(s => s.d.inbox) || store.all('section')[0] || {}).id;
         if (r.mode === 'task' && !list) list = (store.all('list')[0] || {}).id;
         if (!section && !list) {
-          const nb = (notebooks()[0] || {}).id || store.create('notebook', null, { title: 'Il mio taccuino', main: true }, { sort: 0 });
+          const nb = (notebooks()[0] || {}).id || store.create('notebook', null, { title: 'Il mio diario', main: true }, { sort: 0 });
           section = store.create('section', nb, { title: 'Posta in arrivo', color: 6, inbox: true }, { sort: 0 });
         }
         const asTask = r.mode === 'task' && list;

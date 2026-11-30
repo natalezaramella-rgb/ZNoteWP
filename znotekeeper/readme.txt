@@ -1,10 +1,10 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.21.0
+Stable tag: 1.22.0
 License: GPLv2 or later
 
-Taccuino (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
+Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
 
 == Installazione ==
 
@@ -134,10 +134,10 @@ valori già scritti tornano lì. Gli stati (e le scelte di ogni campo a scelta) 
 colorano da «Stato: aggiungi, colori, nascondi…»; l'occhio nasconde i progetti in uno stato in elenco e nel Kanban.
 
 Dalla 1.19.0 ogni tag può avere un colore (tocca il tag nel dettaglio, oppure «Colori» accanto all'elenco dei tag):
-vale in Progetti, Attività e Taccuino ed è salvato cifrato nelle impostazioni.
+vale in Progetti, Attività e Diario ed è salvato cifrato nelle impostazioni.
 
 Dalla 1.20.0 anche i progetti e le loro note e idee hanno gli allegati (fino a 10 MB, cifrati nel browser),
-come attività e pagine del Taccuino; su PC si possono trascinare i file sul dettaglio.
+come attività e pagine del Diario; su PC si possono trascinare i file sul dettaglio.
 
 == Disinstallazione ==
 

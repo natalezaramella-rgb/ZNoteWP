@@ -1,4 +1,4 @@
-// Colori dei tag: un colore per tag, uguale in Progetti, Attività e Taccuino.
+// Colori dei tag: un colore per tag, uguale in Progetti, Attività e Diario.
 // Sta nelle impostazioni (cifrate come il resto) sotto tagColors {tag: chiave}.
 import { esc, sheet, choose, toast } from './ui.js';
 import * as store from './store.js';
@@ -33,7 +33,7 @@ export async function pickTagColor(t) {
 export function manageTagColors(tags, onDone) {
   const list = [...new Map(tags.map(([t, n]) => [t, n])).entries()].sort((a, b) => a[0].localeCompare(b[0]));
   const el = sheet(`<h3>Colori dei tag</h3>
-    <p class="muted" style="font-size:13px">Tocca un tag per scegliere il colore. Vale ovunque compare il tag: Progetti, Attività e Taccuino.</p>
+    <p class="muted" style="font-size:13px">Tocca un tag per scegliere il colore. Vale ovunque compare il tag: Progetti, Attività e Diario.</p>
     <div class="tcl">${list.length ? list.map(([t, n]) => `<button class="chip tag needs-net" data-t="${esc(t)}"${tc(t)}>#${esc(t)} <span class="n">${n}</span></button>`).join('') : '<p class="muted">Ancora nessun tag.</p>'}</div>
     <div class="row-end"><button class="btn primary" data-close>Fatto</button></div>`, { label: 'Colori dei tag' });
   el.addEventListener('click', async e => {

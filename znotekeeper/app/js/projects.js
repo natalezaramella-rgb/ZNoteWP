@@ -500,7 +500,7 @@ async function removeProject(id) {
   const p = store.get(id);
   if (!p || !store.canWrite()) return;
   const n = notesOf(id).length;
-  if (!await confirmDialog('Eliminare il progetto?', `«${esc(title(p))}»${n ? ` e le sue ${n} note e idee` : ''} finiscono nel cestino del Taccuino, da cui puoi ripristinarli.`, { ok: 'Elimina', danger: true })) return;
+  if (!await confirmDialog('Eliminare il progetto?', `«${esc(title(p))}»${n ? ` e le sue ${n} note e idee` : ''} finiscono nel cestino del Diario, da cui puoi ripristinarli.`, { ok: 'Elimina', danger: true })) return;
   await store.trash(id);
   app.go({ proj: null });
   toast('Progetto nel cestino', 'Annulla', () => store.restore(id));

@@ -8,7 +8,7 @@ import { TK, title, notebooks, treeKids, levelOf, placement, isAnc, ancestors, n
 import { secColor, newPage, allTags, trashItems, colorPicker, bindColors, inboxBanner, cancelRecovery } from './notes.js';
 
 export const LV = {
-  notebook: { n: 'Taccuino', nn: 'Nuovo taccuino', ic: 'book' },
+  notebook: { n: 'Diario', nn: 'Nuovo diario', ic: 'book' },
   section: { n: 'Sezione', nn: 'Nuova sezione', ic: 'section' },
   group: { n: 'Gruppo', nn: 'Nuovo gruppo', ic: 'folder' },
   page: { n: 'Pagina', nn: 'Nuova pagina', ic: 'page' },
@@ -69,7 +69,7 @@ function quickHTML() {
 }
 function rowsHTML() {
   const rows = visible();
-  if (!rows.length) return `<div class="nt-empty">${T.q ? 'Nessun elemento con questo nome.' : 'Il taccuino è vuoto.'}</div>`;
+  if (!rows.length) return `<div class="nt-empty">${T.q ? 'Nessun elemento con questo nome.' : 'Il diario è vuoto.'}</div>`;
   return rows.map(([it, d]) => rowHTML(it, d)).join('');
 }
 
@@ -79,16 +79,16 @@ export function renderTree(el) {
     el._nt = true;
     el.innerHTML = `
       <div class="nt-head">
-        <h2 class="big">Taccuino</h2>
+        <h2 class="big">Diario</h2>
         <button class="ib nt-new needs-net" data-only="desk" data-a="new" title="Crea (Alt+N)" aria-label="Crea">${ic('plus')}</button>
         <button class="ib" data-only="phone" data-a="showq" aria-label="Filtra l'albero">${ic('search')}</button>
-        <button class="ib" data-a="treemenu" aria-label="Altre azioni del taccuino" title="Espandi, comprimi, nuovo taccuino">${ic('more')}</button>
-        <button class="ib" data-only="desk" data-fold="tree" aria-label="Nascondi il taccuino" title="Nascondi il taccuino (Ctrl+\\)">${ic('panel')}</button>
+        <button class="ib" data-a="treemenu" aria-label="Altre azioni del diario" title="Espandi, comprimi, nuovo diario">${ic('more')}</button>
+        <button class="ib" data-only="desk" data-fold="tree" aria-label="Nascondi il diario" title="Nascondi il diario (Ctrl+\\)">${ic('panel')}</button>
       </div>
       <label class="nt-q"><span>${ic('search', 'sm')}</span><input id="ntQ" type="search" placeholder="Filtra l'albero" autocomplete="off" aria-label="Filtra l'albero"></label>
       <div class="nt-banner"></div>
       <div class="nt-quick" role="group" aria-label="Viste"></div>
-      <div class="nt-tree scroll" role="tree" aria-label="Taccuino"></div>
+      <div class="nt-tree scroll" role="tree" aria-label="Diario"></div>
       <button class="fab needs-net" data-only="phone" data-a="new">${ic('plus')}Nuovo</button>`;
     bind(el);
   }
@@ -144,16 +144,16 @@ async function createMenu() {
   if (cont) opts.push({ label: 'Nuova pagina', hint: `in «${short(cont)}»`, value: ['page', cont.id], icon: 'page' });
   if (sec) opts.push({ label: 'Nuovo gruppo', hint: `in «${short(sec)}»`, value: ['group', sec.id], icon: 'folder' });
   if (nb) opts.push({ label: 'Nuova sezione', hint: `in «${short(nb)}»`, value: ['section', nb.id], icon: 'section' });
-  opts.push({ label: 'Nuovo taccuino', value: ['notebook', null], icon: 'book' });
+  opts.push({ label: 'Nuovo diario', value: ['notebook', null], icon: 'book' });
   const r = await choose('Crea', opts);
   if (r) create(r[0], r[1]);
 }
 async function treeMenu() {
-  const a = await choose('Taccuino', [
+  const a = await choose('Diario', [
     { label: 'Espandi tutto', value: 'exp', icon: 'down' },
     { label: 'Comprimi tutto', value: 'col', icon: 'up' },
     { sep: true },
-    { label: 'Nuovo taccuino', value: 'nb', icon: 'book', disabled: S.offline },
+    { label: 'Nuovo diario', value: 'nb', icon: 'book', disabled: S.offline },
   ]);
   if (a === 'exp') { collapsed.clear(); saveCollapsed(); refresh(); }
   if (a === 'col') { for (const it of S.items.values()) if (TK.has(it.kind) && it.kind !== 'notebook' && store.alive(it)) collapsed.add(it.id); saveCollapsed(); refresh(); }
@@ -197,7 +197,7 @@ export function doMove(id, pl) {
   const it = store.get(id);
   store.batch([{ id, parent_id: pl.parent, sort: pl.sort }]);
   if (pl.parent) setOpen(pl.parent, true);
-  const where = pl.parent ? `in «${title(store.get(pl.parent))}»` : 'tra i taccuini';
+  const where = pl.parent ? `in «${title(store.get(pl.parent))}»` : 'tra i diari';
   toast(pl.conv ? `«${title(it)}» ora è ${LV[pl.conv].n.toLowerCase()} ${where}` : `Spostata ${where}`);
 }
 export async function moveDialog(id) {
@@ -221,7 +221,7 @@ async function remove(id) {
   if (!it || !store.canWrite()) return;
   const lv = levelOf(it);
   const inside = store.descendants(id).filter(x => TK.has(x.kind) && !x.deleted_at);
-  if (lv === 'notebook' && notebooks().length < 2) { toast('Serve almeno un taccuino: creane un altro prima di eliminare questo.'); return; }
+  if (lv === 'notebook' && notebooks().length < 2) { toast('Serve almeno un diario: creane un altro prima di eliminare questo.'); return; }
   // Si chiede sempre conferma, anche per una pagina o una nota vuota.
   const pages = inside.filter(x => x.kind === 'page').length;
   const what = ['notebook', 'section', 'group'].includes(lv)

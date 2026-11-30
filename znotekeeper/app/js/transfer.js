@@ -124,7 +124,7 @@ export async function exportMarkdown() {
       const kids = store.children(pg.id, 'page');
       for (const k of kids) await writePage(k, `${dir}${fileName(t)}/`, depth + 1);
     };
-    // Cartelle: Taccuino/[taccuino/]sezione/[gruppo/]pagina.md, le note dentro la cartella della pagina.
+    // Cartelle: Diario/[diario/]sezione/[gruppo/]pagina.md, le note dentro la cartella della pagina.
     const multi = notebooks().length > 1;
     const walk = async (id, dir) => {
       for (const k of treeKids(id)) {
@@ -132,7 +132,7 @@ export async function exportMarkdown() {
         else await walk(k.id, k.kind === 'notebook' && !multi ? dir : `${dir}${fileName(k.d.title)}/`);
       }
     };
-    await walk(null, 'Taccuino/');
+    await walk(null, 'Diario/');
     for (const l of store.all('list').sort(store.bySort)) {
       let md = `# ${l.d.title}\n\n`;
       const line = async (t, ind) => {

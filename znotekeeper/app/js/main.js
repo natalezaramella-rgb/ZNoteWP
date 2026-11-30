@@ -55,8 +55,8 @@ function shell() {
   root.innerHTML = `
     <div id="screens"></div>
     <nav class="nav" id="nav" aria-label="Sezioni dell'app" hidden>
-      <button data-nav="notes"><span class="pill">${ic('book')}</span>Taccuino</button>
       <button data-nav="tasks"><span class="pill">${ic('tasks')}</span>Attività</button>
+      <button data-nav="notes"><span class="pill">${ic('book')}</span>Diario</button>
       <button data-nav="projects"><span class="pill">${ic('proj')}</span>Progetti</button>
       <button data-nav="vault" class="navx"><span class="pill">${ic('key')}</span><span class="nl">I miei secrets</span><span class="ns">Secrets</span></button>
       <button data-nav="access" class="navx"><span class="pill">${ic('mail')}</span><span class="nl">Secrets clienti</span><span class="ns">Clienti</span></button>
@@ -180,7 +180,7 @@ async function enter({ readonly, fresh }) {
 }
 
 async function createDefaults() {
-  const nb = (store.all('notebook')[0] || {}).id || store.create('notebook', null, { title: 'Il mio taccuino', main: true }, { sort: 0 });
+  const nb = (store.all('notebook')[0] || {}).id || store.create('notebook', null, { title: 'Il mio diario', main: true }, { sort: 0 });
   const inbox = store.create('section', nb, { title: 'Posta in arrivo', color: 6, inbox: true }, { sort: 1000 });
   const list = store.create('list', null, { title: 'Personale' }, { sort: 1000 });
   await store.save('settings', { kind: 'settings', parent_id: null, sort: 0, d: { autolock: 5, mail: { mode: 'page', section: inbox, list }, lastSection: inbox, lastList: list } });
@@ -322,7 +322,7 @@ function getFold() {
 function saveFold(f) { try { localStorage.setItem(FOLD_KEY, JSON.stringify(f)); } catch (e) { /* */ } render(); }
 function setFold(k, v) { const f = getFold(); f[k] = v; saveFold(f); }
 const RAIL = {
-  notes: { tree: ['book', 'Mostra il taccuino'], list: ['page', 'Mostra l\'elenco'] },
+  notes: { tree: ['book', 'Mostra il diario'], list: ['page', 'Mostra l\'elenco'] },
   tasks: { list: ['list', 'Mostra elenchi e tag'] },
   projects: { list: ['proj', 'Mostra l\'elenco dei progetti'] },
   vault: { tree: ['folder', 'Mostra cartelle'], list: ['key', 'Mostra elenco dei secrets'] },
@@ -407,7 +407,7 @@ export function render() {
       const x = columns('notes', fold, cols);
       if (R.page && store.get(R.page)) { mainPane(panes.npage, x); notes.renderPage(panes.npage, R.page); }
       else if (R.node && !special) { notes.renderPage(null); mainPane(panes.nover, x); ntree.renderOverview(panes.nover, R.node); }
-      else { mainPane(panes.empty, x); emptyMsg('Nessuna pagina aperta', 'Scegli una pagina o una nota nell\'albero, oppure creane una nuova (Alt+N).', fold.tree ? '<br><br><button class="btn ghost small" data-unfold="tree">Mostra il taccuino</button>' : ''); notes.renderPage(null); }
+      else { mainPane(panes.empty, x); emptyMsg('Nessuna pagina aperta', 'Scegli una pagina o una nota nell\'albero, oppure creane una nuova (Alt+N).', fold.tree ? '<br><br><button class="btn ghost small" data-unfold="tree">Mostra il diario</button>' : ''); notes.renderPage(null); }
     } else if (R.page && store.get(R.page)) {
       setPane(panes.npage, 'full'); notes.renderPage(panes.npage, R.page); showNav = false;
     } else if (special) {
@@ -563,7 +563,7 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !mod) {
     if (k === 'n') { e.preventDefault(); notes.newPage(); return; }
     if (k === 't') { e.preventDefault(); tasks.quickAdd(); return; }
-    if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) { e.preventDefault(); go({ view: ['notes', 'tasks', 'vault', 'access', 'secrets', 'search', 'settings', 'projects'][+k - 1] }); return; }
+    if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) { e.preventDefault(); go({ view: ['tasks', 'notes', 'vault', 'access', 'secrets', 'search', 'settings', 'projects'][+k - 1] }); return; }
   }
   if (k === 'escape' && !isOverlayOpen() && !typing) {
     if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.proj && app.R.view === 'projects') go({ proj: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });

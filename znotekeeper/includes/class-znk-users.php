@@ -124,7 +124,7 @@ class ZNK_Users
         }
         $site = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
         $body = "Ciao {$u->display_name},\n\n"
-            . "ti è stato dato accesso a ZNoteKeeper, il taccuino riservato di $site.\n\n"
+            . "ti è stato dato accesso a ZNoteKeeper, il diario riservato di $site.\n\n"
             . (get_user_meta($user_id, 'znk_google_sub', true)
                 ? "Aprilo da qui, scegli «Accedi con Google» con lo stesso account che hai usato per la richiesta e poi scegli la tua password delle note:\n"
                 : "Aprilo da qui, accedi con il tuo utente del sito e scegli la tua password delle note:\n")

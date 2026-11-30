@@ -86,7 +86,7 @@ export function renderList(el) {
     if (cur === 'v:fav') { name = 'Preferiti'; pages = store.all('page').filter(p => p.d.fav).sort((a, b) => title(a).localeCompare(title(b), 'it')); }
     else if (cur === 'v:recent') { name = 'Recenti'; pages = (st.recents || []).map(id => store.get(id)).filter(p => p && store.alive(p) && p.kind === 'page'); }
     else { const t = cur.slice(4); name = '#' + t; pages = store.all('page').filter(p => tagsIn(p.d.md).includes(t)); }
-    head = `<div class="head" style="padding-top:12px"><div class="grow"><div class="crumb">Taccuino ›</div><h2 class="big">${esc(name)}</h2><div class="meta">${pages.length} ${pages.length === 1 ? 'pagina' : 'pagine'}</div></div><button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi pagine" title="Nascondi elenco delle pagine">${ic('panel')}</button></div>`;
+    head = `<div class="head" style="padding-top:12px"><div class="grow"><div class="crumb">Diario ›</div><h2 class="big">${esc(name)}</h2><div class="meta">${pages.length} ${pages.length === 1 ? 'pagina' : 'pagine'}</div></div><button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi pagine" title="Nascondi elenco delle pagine">${ic('panel')}</button></div>`;
     body = pages.length ? pages.map(p => pageRow(p, 0, { path: true })).join('') : `<div class="empty"><b>Niente qui</b>${cur === 'v:fav' ? 'Tocca la stella in una pagina per aggiungerla ai preferiti.' : cur === 'v:recent' ? 'Le pagine che apri compaiono qui.' : ''}</div>`;
     if (String(cur).startsWith('tag:')) {
       const t = cur.slice(4);
@@ -95,9 +95,9 @@ export function renderList(el) {
     }
   } else if (cur === 'v:trash') {
     const items = trashItems();
-    head = `<div class="head" style="padding-top:12px"><div class="grow"><div class="crumb">Taccuino e attività ›</div><h2 class="big">Cestino</h2><div class="meta">Gli elementi vengono eliminati per sempre dopo 30 giorni.</div></div>
+    head = `<div class="head" style="padding-top:12px"><div class="grow"><div class="crumb">Diario e attività ›</div><h2 class="big">Cestino</h2><div class="meta">Gli elementi vengono eliminati per sempre dopo 30 giorni.</div></div>
       ${items.length ? '<button class="btn ghost small needs-net" data-a="empty-trash">Svuota</button>' : ''}<button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi pagine" title="Nascondi elenco delle pagine">${ic('panel')}</button></div>`;
-    const kindName = { page: 'Pagina', section: 'Sezione', group: 'Gruppo', notebook: 'Taccuino', task: 'Attività', list: 'Lista', project: 'Progetto' };
+    const kindName = { page: 'Pagina', section: 'Sezione', group: 'Gruppo', notebook: 'Diario', task: 'Attività', list: 'Lista', project: 'Progetto' };
     body = items.length ? items.map(it => {
       const left = Math.max(0, 30 - Math.floor((Date.now() - new Date(it.deleted_at)) / 864e5));
       return `<div class="page-row" style="cursor:default"><div class="pg"><div class="pt">${esc(title(it))}</div><div class="path">${kindName[it.kind]} · eliminata ${esc(fmtWhen(it.deleted_at))} · ancora ${left} giorni</div></div>
@@ -107,8 +107,8 @@ export function renderList(el) {
   }
   el.innerHTML = `
     <div class="topbar" data-only="phone">
-      <button class="ib" data-a="totree" aria-label="Torna al taccuino">${ic('back')}</button>
-      <div class="grow"><div class="apptitle">Taccuino</div></div>
+      <button class="ib" data-a="totree" aria-label="Torna al diario">${ic('back')}</button>
+      <div class="grow"><div class="apptitle">Diario</div></div>
       <button class="ib" data-a="search" aria-label="Cerca">${ic('search')}</button>
     </div>
     ${tabs}
