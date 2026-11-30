@@ -38,6 +38,8 @@ export function mdToHtml(md) {
     }
   });
   root.querySelectorAll('input').forEach(i => i.remove());
+  // Righe vuote volute (&nbsp; in Markdown): paragrafo vuoto vero, senza spazio dentro.
+  root.querySelectorAll('p').forEach(p => { if (p.childNodes.length === 1 && p.firstChild.nodeType === 3 && p.firstChild.textContent === '\u00a0') p.innerHTML = '<br>'; });
   root.querySelectorAll('img').forEach(img => {
     const src = img.getAttribute('src') || '';
     if (src.startsWith('znk:')) {
@@ -96,15 +98,16 @@ td.addRule('listSep', {
   filter: node => (node.nodeName === 'UL' || node.nodeName === 'OL') && node.previousElementSibling && /^(UL|OL)$/.test(node.previousElementSibling.nodeName) && node.parentNode && !/^(LI)$/.test(node.parentNode.nodeName),
   replacement: content => '\n\n<!-- -->\n\n' + content.replace(/^\n+/, '') + '\n\n',
 });
-// Un paragrafo vuoto (solo <br>) non produce righe di spazi.
-td.addRule('emptyP', { filter: node => node.nodeName === 'P' && !node.textContent.trim() && !node.querySelector('img'), replacement: () => '\n\n' });
+// Un paragrafo vuoto (solo <br>) è una riga lasciata vuota apposta: in Markdown diventa &nbsp;,
+// così più a capo di fila restano dopo il salvataggio (il Markdown normale li fonderebbe in uno).
+td.addRule('emptyP', { filter: node => node.nodeName === 'P' && !node.textContent.trim() && !node.querySelector('img'), replacement: () => '\n\n&nbsp;\n\n' });
 // Un a capo dentro una cella spezzerebbe la riga della tabella Markdown.
 td.addRule('cellBr', { filter: node => node.nodeName === 'BR' && !!node.parentNode && !!node.parentNode.closest && !!node.parentNode.closest('td,th'), replacement: () => ' ' });
 td.remove(['style', 'script', 'meta', 'title']);
 
 export function htmlToMd(el) {
   const html = typeof el === 'string' ? el : el.innerHTML;
-  return td.turndown(html).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  return td.turndown(html).replace(/\n{3,}/g, '\n\n').replace(/^(?:\s*&nbsp;\s*\n)+/, '').replace(/(?:\n\s*&nbsp;\s*)+$/, '').trim() + '\n';
 }
 
 /** HTML di un'email → Markdown (immagini esterne tolte, quelle allegate collegate). */
@@ -119,6 +122,7 @@ export function emailHtmlToMd(html, cidMap = {}) {
 export function mdText(md) {
   return String(md || '')
     .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/&nbsp;/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+\.)\s+/gm, '')
