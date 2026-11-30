@@ -94,7 +94,7 @@ class ZNK_App
             'vendor/turndown-plugin-gfm.js',
             'js/main.js', 'js/db.js', 'js/crypto.js', 'js/api.js', 'js/store.js', 'js/ui.js', 'js/md.js',
             'js/editor.js', 'js/draw.js', 'js/notes.js', 'js/tasks.js', 'js/search.js', 'js/settings.js',
-            'js/lock.js', 'js/zip.js', 'js/datepicker.js', 'js/icons.js', 'js/mailin.js', 'js/transfer.js', 'js/ctx.js', 'js/access.js', 'js/secrets.js', 'js/vault.js', 'js/share.js', 'js/mfa.js', 'js/zlock.js', 'js/ntree.js', 'js/struct.js', 'js/attach.js', 'js/gtasks.js', 'vault.css',
+            'js/lock.js', 'js/zip.js', 'js/datepicker.js', 'js/icons.js', 'js/mailin.js', 'js/transfer.js', 'js/ctx.js', 'js/access.js', 'js/secrets.js', 'js/vault.js', 'js/share.js', 'js/mfa.js', 'js/zlock.js', 'js/ntree.js', 'js/struct.js', 'js/attach.js', 'js/gtasks.js', 'js/projects.js', 'vault.css',
             'icons/logo.svg', 'icons/logo-light.svg', 'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/badge-96.png',
         ];
     }

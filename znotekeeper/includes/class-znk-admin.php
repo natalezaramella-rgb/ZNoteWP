@@ -13,7 +13,8 @@ class ZNK_Admin
     public static function init()
     {
         add_action('admin_menu', function () {
-            add_users_page('ZNoteKeeper', 'ZNoteKeeper', 'manage_options', 'znotekeeper', [__CLASS__, 'page']);
+            $n = ZNK_GLogin::pending_count();
+            add_users_page('ZNoteKeeper', 'ZNoteKeeper' . ($n ? ' <span class="awaiting-mod">' . (int) $n . '</span>' : ''), 'manage_options', 'znotekeeper', [__CLASS__, 'page']);
         });
         add_action('admin_post_znk_user', [__CLASS__, 'handle_user']);
         add_action('admin_post_znk_mail', [__CLASS__, 'handle_mail']);
@@ -162,7 +163,7 @@ class ZNK_Admin
             return;
         }
         global $wpdb;
-        $tab = isset($_GET['tab']) && in_array($_GET['tab'], ['mail', 'style', 'gtasks'], true) ? $_GET['tab'] : 'users';
+        $tab = isset($_GET['tab']) && in_array($_GET['tab'], ['mail', 'style', 'gtasks', 'glogin'], true) ? $_GET['tab'] : 'users';
         $msgs = [
             'enabled' => 'Utente abilitato. Riceverà un\'email di invito.',
             'disabled' => 'Utente disabilitato: i suoi dispositivi sono stati scollegati. I dati restano cifrati.',
@@ -175,16 +176,31 @@ class ZNK_Admin
             'nouser' => 'Utente non trovato.',
             'gsaved' => 'Impostazioni di Google Tasks salvate.',
             'gbad' => 'ID o segreto del client non validi: copiali di nuovo da Google Cloud.',
+            'glsaved' => 'Impostazioni dell\'accesso con Google salvate.',
+            'glnoclient' => 'Prima configura il client di Google nella scheda Google Tasks.',
+            'glnoreq' => 'Richiesta non trovata.',
+            'glrejected' => 'Richiesta rifiutata.',
+            'glforgot' => 'Richiesta eliminata: la persona potrà chiedere di nuovo.',
+            'glapproved' => 'Richiesta approvata: utente creato e abilitato a ZNoteKeeper. Riceverà l\'email di invito.',
+            'glerr' => 'Approvazione non riuscita: ' . (string) get_transient('znk_gl_err'),
         ];
         $m = isset($_GET['znk_msg']) ? sanitize_key($_GET['znk_msg']) : '';
         echo '<div class="wrap"><h1>ZNoteKeeper</h1>';
         if ($m && isset($msgs[$m])) {
-            echo '<div class="notice ' . (in_array($m, ['confirm', 'gbad'], true) ? 'notice-error' : 'notice-success') . ' is-dismissible"><p>' . esc_html($msgs[$m]) . '</p></div>';
+            echo '<div class="notice ' . (in_array($m, ['confirm', 'gbad', 'glnoclient', 'glnoreq', 'glerr'], true) ? 'notice-error' : 'notice-success') . ' is-dismissible"><p>' . esc_html($msgs[$m]) . '</p></div>';
         }
         echo '<nav class="nav-tab-wrapper"><a class="nav-tab ' . ($tab === 'users' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper')) . '">Utenti</a>';
         echo '<a class="nav-tab ' . ($tab === 'mail' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=mail')) . '">Email → nota</a>';
         echo '<a class="nav-tab ' . ($tab === 'style' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=style')) . '">Aspetto</a>';
-        echo '<a class="nav-tab ' . ($tab === 'gtasks' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=gtasks')) . '">Google Tasks</a></nav>';
+        echo '<a class="nav-tab ' . ($tab === 'gtasks' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=gtasks')) . '">Google Tasks</a>';
+        $gn = ZNK_GLogin::pending_count();
+        echo '<a class="nav-tab ' . ($tab === 'glogin' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=glogin')) . '">Accesso con Google' . ($gn ? ' (' . (int) $gn . ')' : '') . '</a></nav>';
+
+        if ($tab === 'glogin') {
+            ZNK_GLogin::admin_tab();
+            echo '</div>';
+            return;
+        }
 
         if ($tab === 'gtasks') {
             self::gtasks_tab();
@@ -205,13 +221,16 @@ class ZNK_Admin
         }
 
         echo '<p style="max-width:760px">Abilita gli utenti che possono usare ZNoteKeeper. Ogni utente ha uno spazio separato, chiuso con una password che sceglie lui: puoi abilitarlo, disabilitarlo o cancellarne lo spazio, ma non aprirlo né reimpostarne la password. <a href="' . esc_url(ZNK_App::url('')) . '" target="_blank" rel="noopener">Apri l\'app ↗</a></p>';
+        if ($gn) {
+            echo '<div class="notice notice-warning inline"><p>' . (int) $gn . ' richiest' . ($gn === 1 ? 'a' : 'e') . ' di accesso con Google in attesa: <a href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=glogin')) . '">approva o rifiuta</a>.</p></div>';
+        }
         $rows = $wpdb->get_results('SELECT * FROM ' . ZNK_DB::t('users'), OBJECT_K);
         $users = get_users(['orderby' => 'display_name', 'number' => 500]);
         echo '<table class="widefat striped" style="max-width:1100px"><thead><tr><th>Utente</th><th>Stato</th><th>Abilitato dal</th><th>Spazio</th><th>Recupero email</th><th>Azioni</th></tr></thead><tbody>';
         foreach ($users as $u) {
             $r = isset($rows[$u->ID]) ? $rows[$u->ID] : null;
             $on = $r && (int) $r->enabled;
-            echo '<tr><td><strong>' . esc_html($u->display_name) . '</strong><br><span class="description">' . esc_html($u->user_login) . ' · ' . esc_html($u->user_email) . '</span></td>';
+            echo '<tr><td><strong>' . esc_html($u->display_name) . '</strong><br><span class="description">' . esc_html($u->user_login) . ' · ' . esc_html($u->user_email) . (get_user_meta($u->ID, ZNK_GLogin::META, true) ? ' · Google' : '') . '</span></td>';
             if (!$r) {
                 echo '<td>—</td><td>—</td><td>—</td><td>—</td>';
             } else {

@@ -11,6 +11,7 @@ import * as notes from './notes.js';
 import * as ntree from './ntree.js';
 import { migrate as migrateTree } from './struct.js';
 import * as tasks from './tasks.js';
+import * as projects from './projects.js';
 import * as search from './search.js';
 import * as settings from './settings.js';
 import * as access from './access.js';
@@ -56,7 +57,8 @@ function shell() {
     <nav class="nav" id="nav" aria-label="Sezioni dell'app" hidden>
       <button data-nav="notes"><span class="pill">${ic('book')}</span>Taccuino</button>
       <button data-nav="tasks"><span class="pill">${ic('tasks')}</span>Attività</button>
-      <button data-nav="vault"><span class="pill">${ic('key')}</span><span class="nl">I miei secrets</span><span class="ns">Secrets</span></button>
+      <button data-nav="projects"><span class="pill">${ic('proj')}</span>Progetti</button>
+      <button data-nav="vault" class="navx"><span class="pill">${ic('key')}</span><span class="nl">I miei secrets</span><span class="ns">Secrets</span></button>
       <button data-nav="access" class="navx"><span class="pill">${ic('mail')}</span><span class="nl">Secrets clienti</span><span class="ns">Clienti</span></button>
       <button data-nav="secrets" class="navx"><span class="pill">${ic('shield')}</span><span class="nl">Foglio segreti</span><span class="ns">Foglio</span></button>
       <button data-nav="search"><span class="pill">${ic('search')}</span>Cerca</button>
@@ -72,7 +74,8 @@ function shell() {
     if (b.dataset.nav === 'lock') return app.lock();
     if (b.dataset.nav === 'theme') return settings.toggleTheme();
     if (b.dataset.nav === 'more') return moreMenu();
-    go({ view: b.dataset.nav, page: app.R.view === b.dataset.nav ? null : app.R.page, task: app.R.view === b.dataset.nav ? null : app.R.task, acc: app.R.view === b.dataset.nav ? null : app.R.acc, vent: app.R.view === b.dataset.nav ? null : app.R.vent, sver: null }, { replace: true });
+    const same = app.R.view === b.dataset.nav;
+    go({ view: b.dataset.nav, page: same ? null : app.R.page, task: same ? null : app.R.task, acc: same ? null : app.R.acc, vent: same ? null : app.R.vent, proj: same ? null : app.R.proj, sver: null }, { replace: true });
   });
 }
 
@@ -80,17 +83,18 @@ function shell() {
 async function moreMenu() {
   const v = app.R && app.R.view;
   const a = await choose('Altro', [
+    { label: 'I miei secrets', icon: 'key', value: 'vault' },
     { label: 'Secrets clienti', icon: 'mail', value: 'access' },
     { label: 'Foglio segreti', icon: 'shield', value: 'secrets', hint: secrets.dirty() ? 'Modifiche non salvate' : '' },
     { label: 'Impostazioni', icon: 'sliders', value: 'settings' },
     settings.isDark() ? { label: 'Tema chiaro', icon: 'sun', value: 'theme' } : { label: 'Tema scuro', icon: 'moon', value: 'theme' },
     { sep: true },
     { label: 'Blocca', icon: 'lock', value: 'lock' },
-  ], { current: ['access', 'secrets', 'settings'].includes(v) ? v : null });
+  ], { current: ['vault', 'access', 'secrets', 'settings'].includes(v) ? v : null });
   if (!a) return;
   if (a === 'lock') { app.lock(); return; }
   if (a === 'theme') { settings.toggleTheme(); return; }
-  go({ view: a, page: null, task: null, acc: null, vent: null, sver: null }, { replace: true });
+  go({ view: a, page: null, task: null, acc: null, vent: null, sver: null, proj: null }, { replace: true });
 }
 
 function message(title, html) {
@@ -221,6 +225,7 @@ document.addEventListener('visibilitychange', () => {
     hiddenAt = Date.now();
     notes.flush();
     tasks.flush();
+    projects.flush();
     if (m === 0 && !S.remembered) setTimeout(() => { if (document.hidden) app.lock(false, { auto: true }); }, 1500);
     if (S.zk && zlock.minutes() === 0) setTimeout(() => { if (document.hidden && !secrets.dirty() && !vault.dirty()) app.zrelock(); }, 1500);
   } else if (hiddenAt && m > 0 && !S.remembered && Date.now() - hiddenAt > m * 60000) app.lock(false, { auto: true });
@@ -253,7 +258,7 @@ app.lock = async (expired = false, { auto = false } = {}) => {
   if (!expired && !auto && secrets.dirty() && !await confirmDialog('Segreti non salvati', 'Nel foglio «I miei segreti» ci sono modifiche non salvate: bloccando le perdi.', { ok: 'Blocca comunque', danger: true })) return;
   // «Blocca» scelto a mano su un dispositivo ricordato: lo dimentica, altrimenti si riaprirebbe da solo.
   if (!expired && S.remembered) { await forgetRemember(); toast('Questo dispositivo non è più ricordato: al prossimo accesso servirà la password.'); }
-  notes.flush(); tasks.flush();
+  notes.flush(); tasks.flush(); projects.flush();
   secrets.forget();
   vault.forget();
   closeOverlay();
@@ -279,6 +284,9 @@ function buildScreens() {
     <section class="screen" id="tList" data-pane="tlist"></section>
     <section class="screen" id="tBoard" data-pane="tboard"></section>
     <section class="screen" id="tDetail" data-pane="tdetail"></section>
+    <section class="screen" id="pList" data-pane="plist"></section>
+    <section class="screen" id="pBoard" data-pane="pboard"></section>
+    <section class="screen" id="pDetail" data-pane="pdetail"></section>
     <section class="screen" id="aList" data-pane="alist"></section>
     <section class="screen" id="aDetail" data-pane="adetail"></section>
     <section class="screen" id="vTree" data-pane="vtree"></section>
@@ -316,6 +324,7 @@ function setFold(k, v) { const f = getFold(); f[k] = v; saveFold(f); }
 const RAIL = {
   notes: { tree: ['book', 'Mostra il taccuino'], list: ['page', 'Mostra l\'elenco'] },
   tasks: { list: ['list', 'Mostra elenchi e tag'] },
+  projects: { list: ['proj', 'Mostra l\'elenco dei progetti'] },
   vault: { tree: ['folder', 'Mostra cartelle'], list: ['key', 'Mostra elenco dei secrets'] },
   access: { list: ['mail', 'Mostra elenco dei clienti'] },
 };
@@ -366,7 +375,7 @@ export function render() {
   root.classList.toggle('desk', desk);
   for (const p of Object.values(panes)) p.hidden = true;
   const nav = R.view;
-  const inMore = ['access', 'secrets', 'settings'].includes(nav);
+  const inMore = ['vault', 'access', 'secrets', 'settings'].includes(nav);
   $$('#nav [data-nav]').forEach(b => b.setAttribute('aria-current', String(b.dataset.nav === nav || (b.dataset.nav === 'more' && inMore))));
   const offlineBar = $('#offlineBar');
   if (S.offline && !offlineBar) root.insertAdjacentHTML('afterbegin', '<div class="offline-bar" id="offlineBar">Offline · sola lettura delle note già scaricate</div>');
@@ -382,6 +391,7 @@ export function render() {
   if (R.view !== 'secrets' || zLocked) { secrets.renderMain(null); secrets.renderVersion(null); }
   const fold = desk ? getFold() : {};
   if (!desk || !RAIL[R.view]) foldRail(null, []);
+  if (R.view !== 'projects') projects.renderDetail(null);
   const unfoldBtn = fold.list ? '<br><br><button class="btn ghost small" data-unfold="list">Mostra l\'elenco</button>' : '';
   if (zLocked) {
     notes.renderPage(null); tasks.renderDetail(null);
@@ -419,6 +429,24 @@ export function render() {
       setPane(panes.tdetail, 'full'); tasks.renderDetail(panes.tdetail, R.task); showNav = false;
     } else {
       setPane(panes.tboard, 'has-nav pane-board'); tasks.renderBoard(panes.tboard); tasks.renderDetail(null);
+    }
+  } else if (R.view === 'projects') {
+    // Elenco (o filtri) a sinistra, richiudibile; a destra il progetto aperto, oppure il Kanban con il dettaglio di lato.
+    notes.renderPage(null); tasks.renderDetail(null);
+    const pid = R.proj && store.alive(store.get(R.proj)) ? R.proj : null;
+    const board = projects.viewMode() === 'board';
+    if (desk) {
+      const x = columns('projects', fold, [{ k: 'list', el: panes.plist, cls: 'pane-list pane-pside', w: 340, render: projects.renderSide }]);
+      if (board) {
+        mainPane(panes.pboard, x); panes.pboard.classList.add('pane-board', 'pane-pboard'); projects.renderBoard(panes.pboard);
+        panes.pboard.classList.toggle('has-drawer', !!pid);
+        if (pid) { setPane(panes.pdetail, 'pane-drawer pane-pdetail'); projects.renderDetail(panes.pdetail, pid); } else projects.renderDetail(null);
+      } else if (pid) { mainPane(panes.pdetail, x); panes.pdetail.classList.add('pane-pdetail'); projects.renderDetail(panes.pdetail, pid); }
+      else { mainPane(panes.empty, x); emptyMsg('Nessun progetto aperto', 'Scegli un progetto dall\'elenco o creane uno nuovo.', unfoldBtn); projects.renderDetail(null); }
+    } else if (pid) {
+      setPane(panes.pdetail, 'full pane-pdetail'); projects.renderDetail(panes.pdetail, pid); showNav = false;
+    } else {
+      setPane(panes.plist, 'has-nav pane-pside'); projects.renderSide(panes.plist); projects.renderDetail(null);
     }
   } else if (R.view === 'vault') {
     notes.renderPage(null); tasks.renderDetail(null);
@@ -472,11 +500,11 @@ function emptyMsg(t, s, extra = '') { $('.empty', panes.empty).innerHTML = `<b>$
 
 /** Cambia schermata. Su telefono le schermate di dettaglio entrano nella cronologia (tasto indietro). */
 function go(patch, { replace = false } = {}) {
-  notes.flush(); tasks.flush(); access.flush();
+  notes.flush(); tasks.flush(); access.flush(); projects.flush();
   const prev = { ...app.R };
   Object.assign(app.R, patch);
   const R = app.R;
-  const deeper = (R.page && R.page !== prev.page) || (R.task && R.task !== prev.task) || (R.acc && R.acc !== prev.acc) || (R.vent && R.vent !== prev.vent) || (R.sver && R.sver !== prev.sver);
+  const deeper = (R.page && R.page !== prev.page) || (R.task && R.task !== prev.task) || (R.proj && R.proj !== prev.proj) || (R.acc && R.acc !== prev.acc) || (R.vent && R.vent !== prev.vent) || (R.sver && R.sver !== prev.sver);
   if (!mq.matches && deeper && !replace) history.pushState({ znk: { ...R } }, '');
   else history.replaceState({ znk: { ...R } }, '');
   const st = store.settings();
@@ -509,9 +537,9 @@ app.render = render;
 window.addEventListener('popstate', e => {
   if (isOverlayOpen()) { closeOverlay(); history.pushState({ znk: { ...app.R } }, ''); return; }
   const st = e.state && e.state.znk;
-  notes.flush(); tasks.flush(); access.flush();
+  notes.flush(); tasks.flush(); access.flush(); projects.flush();
   if (st) Object.assign(app.R, st);
-  else Object.assign(app.R, { page: null, task: null, acc: null, vent: null, sver: null });
+  else Object.assign(app.R, { page: null, task: null, acc: null, vent: null, sver: null, proj: null });
   render();
 });
 mq.addEventListener('change', () => render());
@@ -535,10 +563,10 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !mod) {
     if (k === 'n') { e.preventDefault(); notes.newPage(); return; }
     if (k === 't') { e.preventDefault(); tasks.quickAdd(); return; }
-    if (['1', '2', '3', '4', '5', '6', '7'].includes(k)) { e.preventDefault(); go({ view: ['notes', 'tasks', 'vault', 'access', 'secrets', 'search', 'settings'][+k - 1] }); return; }
+    if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) { e.preventDefault(); go({ view: ['notes', 'tasks', 'vault', 'access', 'secrets', 'search', 'settings', 'projects'][+k - 1] }); return; }
   }
   if (k === 'escape' && !isOverlayOpen() && !typing) {
-    if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });
+    if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.proj && app.R.view === 'projects') go({ proj: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });
   }
 });
 

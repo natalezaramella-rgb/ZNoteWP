@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { app } from './ctx.js';
 import { mdText, hasDrawing } from './md.js';
 import { pathOf, sectionOf } from './notes.js';
+import { searchResults as projResults } from './projects.js';
 
 const Q = { q: '', type: 'all', where: '', period: '0', draw: false };
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -33,7 +34,7 @@ function results() {
   const okTime = it => !since || new Date(it.updated_at).getTime() >= since;
   const match = (txt) => terms.every(t => txt.includes(t));
   const pages = [], tasks = [];
-  if (Q.type !== 'tasks') {
+  if (Q.type !== 'tasks' && Q.type !== 'projects') {
     for (const p of store.all('page')) {
       if (!okTime(p)) continue;
       if (Q.where && Q.where.startsWith('s:') && (!sectionOf(p) || sectionOf(p).id !== Q.where.slice(2))) continue;
@@ -45,7 +46,7 @@ function results() {
       pages.push({ p, body, score: terms.length ? terms.filter(t => norm(p.d.title).includes(t)).length : 0 });
     }
   }
-  if (Q.type !== 'pages') {
+  if (Q.type !== 'pages' && Q.type !== 'projects') {
     for (const t of store.all('task')) {
       if (!okTime(t)) continue;
       let l = store.get(t.parent_id); if (l && l.kind === 'task') l = store.get(l.parent_id);
@@ -61,14 +62,16 @@ function results() {
   }
   pages.sort((a, b) => b.score - a.score || (b.p.updated_at || '').localeCompare(a.p.updated_at || ''));
   tasks.sort((a, b) => Number(a.t.completed) - Number(b.t.completed) || (b.t.updated_at || '').localeCompare(a.t.updated_at || ''));
-  return { pages, tasks, terms };
+  // Progetti: solo con «Tutto» o «Solo progetti» e senza filtri di sezione o lista.
+  const projs = (Q.type === 'all' || Q.type === 'projects') && !Q.where && !Q.draw ? projResults(terms).filter(okTime) : [];
+  return { pages, tasks, projs, terms };
 }
 
 function resultsHTML() {
   const active = Q.q.trim() || Q.where || Q.draw || +Q.period;
   if (!active) return `<div class="empty"><b>Cerca nelle tue note</b>La ricerca avviene su questo dispositivo, sui dati già decifrati: il sito non vede cosa cerchi.</div>`;
-  const { pages, tasks, terms } = results();
-  if (!pages.length && !tasks.length) return `<div class="empty"><b>Nessun risultato</b>Prova con meno parole o togli i filtri.</div>`;
+  const { pages, tasks, projs, terms } = results();
+  if (!pages.length && !tasks.length && !projs.length) return `<div class="empty"><b>Nessun risultato</b>Prova con meno parole o togli i filtri.</div>`;
   let h = '';
   if (pages.length) h += `<div class="rhead">Pagine · ${pages.length}</div>` + pages.slice(0, 200).map(({ p, body }) => `
     <div class="page-row" data-a="page" data-id="${p.id}"><div class="pg">
@@ -80,6 +83,11 @@ function resultsHTML() {
       <div class="pt">${ic(t.completed ? 'check' : 'tasks', 'sm')}${hl(t.d.title || 'Senza titolo', terms)}</div>
       <div class="path">${esc(l.d.title)}${t.completed ? ' · completata' : ''}</div>
       ${body ? `<div class="ps">${hl(snippet(body, terms), terms)}</div>` : ''}</div></div>`).join('');
+  if (projs.length) h += `<div class="rhead">Progetti · ${projs.length}</div>` + projs.slice(0, 200).map(p => `
+    <div class="page-row" data-a="proj" data-id="${p.id}"><div class="pg">
+      <div class="pt">${ic('proj', 'sm')}${hl(p.d.title || 'Senza titolo', terms)}</div>
+      <div class="path">${esc([p.d.tech, ...(p.d.tags || []).map(t => '#' + t)].filter(Boolean).join(' · '))}</div>
+      ${p.d.desc ? `<div class="ps">${hl(snippet(p.d.desc, terms), terms)}</div>` : ''}</div><div class="pd">${esc(fmtShort(p.updated_at))}</div></div>`).join('');
   return h;
 }
 
@@ -90,9 +98,9 @@ export function render(el) {
   const lists = store.all('list').sort(store.bySort);
   el.innerHTML = `
     <div class="topbar"><div class="grow" style="padding-left:10px"><div class="apptitle">Cerca</div></div></div>
-    <label class="searchbox">${ic('search')}<input id="q" type="search" placeholder="Cerca in pagine e attività" value="${esc(Q.q)}" aria-label="Cerca" autocomplete="off"></label>
+    <label class="searchbox">${ic('search')}<input id="q" type="search" placeholder="Cerca in pagine, attività e progetti" value="${esc(Q.q)}" aria-label="Cerca" autocomplete="off"></label>
     <div class="filters">
-      <select id="fType" aria-label="Tipo"><option value="all">Tutto</option><option value="pages">Solo pagine</option><option value="tasks">Solo attività</option></select>
+      <select id="fType" aria-label="Tipo"><option value="all">Tutto</option><option value="pages">Solo pagine</option><option value="tasks">Solo attività</option><option value="projects">Solo progetti</option></select>
       <select id="fWhere" aria-label="Dove"><option value="">Ovunque</option>${secs.length ? `<optgroup label="Sezioni">${secs.map(s => `<option value="s:${s.id}">${esc(s.d.title)}</option>`).join('')}</optgroup>` : ''}${lists.length ? `<optgroup label="Liste">${lists.map(l => `<option value="l:${l.id}">${esc(l.d.title)}</option>`).join('')}</optgroup>` : ''}</select>
       <select id="fPeriod" aria-label="Periodo"><option value="0">Qualsiasi data</option><option value="7">Ultimi 7 giorni</option><option value="30">Ultimi 30 giorni</option><option value="365">Ultimo anno</option></select>
       <label class="chip" style="padding:6px 10px;cursor:pointer"><input type="checkbox" id="fDraw" style="accent-color:var(--accent)"> con disegni</label>
@@ -111,6 +119,7 @@ export function render(el) {
   el.addEventListener('click', e => {
     const r = e.target.closest('[data-a]');
     if (!r) return;
+    if (r.dataset.a === 'proj') app.go({ view: 'projects', proj: r.dataset.id, from: 'search' });
     if (r.dataset.a === 'page') app.go({ view: 'notes', page: r.dataset.id, from: 'search' });
     if (r.dataset.a === 'task') {
       const t = store.get(r.dataset.id);

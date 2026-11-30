@@ -125,7 +125,9 @@ class ZNK_Users
         $site = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
         $body = "Ciao {$u->display_name},\n\n"
             . "ti è stato dato accesso a ZNoteKeeper, il taccuino riservato di $site.\n\n"
-            . "Aprilo da qui, accedi con il tuo utente del sito e scegli la tua password delle note:\n"
+            . (get_user_meta($user_id, 'znk_google_sub', true)
+                ? "Aprilo da qui, scegli «Accedi con Google» con lo stesso account che hai usato per la richiesta e poi scegli la tua password delle note:\n"
+                : "Aprilo da qui, accedi con il tuo utente del sito e scegli la tua password delle note:\n")
             . self::app_url() . "\n\n"
             . "La password delle note è diversa da quella del sito e la conosci solo tu: nemmeno l'amministratore può leggere i tuoi contenuti.\n";
         wp_mail($u->user_email, "[$site] Sei stato abilitato a ZNoteKeeper", $body);
