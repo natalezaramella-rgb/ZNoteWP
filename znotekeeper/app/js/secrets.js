@@ -130,7 +130,7 @@ export function renderMain(el) {
   const md = draft !== null ? draft : savedMd();
   el.innerHTML = `
     <div class="topbar">
-      <div class="grow" style="padding-left:${desk ? '16px' : '10px'};min-width:0"><div class="apptitle">Foglio segreto</div><div class="sec-state" id="sState"></div></div>
+      <div class="grow" style="padding-left:${desk ? '16px' : '10px'};min-width:0"><div class="sec-title"><div class="apptitle">Foglio segreto</div><div class="sec-desc" title="Tutti i dati qui contenuti vengono prima crittografati e poi protetti da password aggiuntiva">Tutti i dati qui contenuti vengono prima crittografati e poi protetti da password aggiuntiva</div></div><div class="sec-state" id="sState"></div></div>
       ${pickerTag()}
       <button class="btn primary sec-save needs-net" data-a="save" id="sSave" title="Salva (Ctrl+S)">Salva</button>
       <button class="ib" data-a="lock" data-only="phone" aria-label="Blocca">${ic('lock')}</button>
