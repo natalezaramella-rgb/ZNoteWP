@@ -10,7 +10,7 @@ import { app } from './ctx.js';
 import * as L from './lock.js';
 import { manage as manageMfa } from './mfa.js';
 import { exportBackup, restoreBackup, exportMarkdown } from './transfer.js';
-import { unb64 } from './crypto.js';
+import { unb64, b64, rand, aesEnc } from './crypto.js';
 import { scheduleLocalReminders } from './tasks.js';
 import * as Z from './zlock.js';
 import * as G from './gtasks.js';
@@ -106,6 +106,7 @@ function paint(el) {
       <div class="sect"><h3>App sul telefono e sul PC</h3><div class="card">
         ${app.standalone() ? row('phone', 'App installata', 'Stai usando ZNoteKeeper come app.') :
           row('phone', 'Installa ZNoteKeeper', app.canInstall ? 'Finestra propria, icona nel menu Start o nella Home, apertura anche offline.' : isIOS ? 'In Safari: tocca Condividi, poi «Aggiungi alla schermata Home». Serve anche per ricevere i promemoria.' : 'Dal menu del browser: «Installa app» (Chrome, Edge) oppure l\'icona di installazione nella barra degli indirizzi.', app.canInstall ? btn('install', 'Installa', 'primary') : '')}
+        ${row('check', 'Widget Android delle attività', 'Le tue attività sulla schermata Home del telefono, come il widget di Google Tasks: le vedi, le spunti e ne aggiungi di nuove. Prima scarica e installa l\'app (Android chiede di consentire l\'installazione da questa fonte), poi tocca «Collega» da questo telefono.', `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><a class="btn ghost small" href="${esc(CFG.assets)}widget/znotekeeper-widget.apk" download="ZNoteKeeper-widget.apk">Scarica app</a>${btn('widget-pair', 'Collega', 'primary needs-net')}</div>`)}
         ${row('bell', 'Promemoria delle scadenze', 'Con l\'app aperta il promemoria mostra il titolo; quando è chiusa arriva un avviso generico «Hai un\'attività in scadenza», perché il sito non può leggere i titoli.', sw('notif', notifOn, 'Promemoria', 'class="needs-net"'))}
         ${row('sliders', 'Aspetto', '', `<select id="theme"><option value="auto" ${theme === 'auto' ? 'selected' : ''}>Come il sistema</option><option value="light" ${theme === 'light' ? 'selected' : ''}>Chiaro</option><option value="dark" ${theme === 'dark' ? 'selected' : ''}>Scuro</option></select>`)}
         ${app.desk ? row('', 'Scorciatoie da tastiera', 'Ctrl+K cerca · Alt+N nuova pagina · Alt+T nuova attività · Alt+1…7 cambia sezione · Ctrl+S salva i segreti · Ctrl+Maiusc+L blocca · Ctrl+\\ nasconde i pannelli · nel testo: Ctrl+B, Ctrl+I, Ctrl+K link, Tab rientro') : ''}
@@ -256,6 +257,7 @@ async function onClick(e) {
       case 'er-cancel': await api('POST', 'recover/email/cancel', {}); S.recovery = 'on'; toast('Recupero annullato.'); paint(el); break;
       case 'mfa': await manageMfa(L.askPassword); S.me = await api('GET', 'me'); paint(el); break;
       case 'devices': devices(); break;
+      case 'widget-pair': await widgetPair(); break;
       case 'change-pw': L.changePassword(); break;
       case 'backup': exportBackup(); break;
       case 'restore': restoreBackup(); break;
@@ -280,12 +282,39 @@ document.addEventListener('submit', async e => {
   try { mailInfo.senders = await api('POST', 'mail/senders', { email: inp.value.trim() }); inp.value = ''; paint(e.target.closest('[data-pane]')); toast('Mittente aggiunto.'); } catch (err) { toast(err.message); }
 });
 
+/**
+ * Collega il widget Android: la chiave dello spazio parte chiusa con una chiave di passaggio casuale,
+ * che va al telefono solo nel link. Il sito tiene la chiave chiusa per 15 minuti e la consegna una volta.
+ */
+async function widgetPair() {
+  const p = await L.askPassword('Collega il widget Android', 'Il widget potrà leggere elenchi e attività, spuntarle e aggiungerne. Inserisci la password delle note.');
+  if (!p) return;
+  const kRaw = rand(32);
+  const k = await crypto.subtle.importKey('raw', kRaw, { name: 'AES-GCM' }, false, ['encrypt']);
+  const wrapped = await aesEnc(k, S.space.raw, 'znk-widget');
+  const ua = navigator.userAgent;
+  const m = ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build[^;)]*)?\)/);
+  const r = await api('POST', 'widget/pair', { auth: p.auth, wrapped, name: m && m[1] !== 'K' ? m[1] : '' });
+  const abs = u => new URL(u, location.href).href;
+  const q = `r=${encodeURIComponent(abs(CFG.rest))}&a=${encodeURIComponent(abs(CFG.app))}&t=${encodeURIComponent(r.token)}&k=${encodeURIComponent(b64(kRaw))}&n=${encodeURIComponent(CFG.site || '')}`;
+  const code = `znotekeeper://pair?${q}`;
+  const link = `intent://pair?${q}#Intent;scheme=znotekeeper;package=it.zaramella.znotekeeper;end`;
+  const el = sheet(`<h3>Collega il widget</h3>
+    <p class="muted">Tocca «Apri l'app del widget»: si apre ZNoteKeeper Widget e il collegamento si completa da solo. Poi tieni premuto su uno spazio vuoto della Home › Widget › ZNoteKeeper.</p>
+    <p class="muted">Il collegamento vale <b>15 minuti</b> e una volta sola. Non condividerlo: apre le tue attività.</p>
+    <div class="row-end" style="flex-wrap:wrap"><button class="btn ghost" data-a="copy">Copia codice</button><a class="btn primary" href="${esc(link)}">Apri l'app del widget</a></div>
+    <p class="hint" style="margin-top:10px">Se l'app è su un altro telefono, copia il codice, mandalo a te stesso in modo sicuro e incollalo nell'app.</p>`);
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-a=copy]')) navigator.clipboard.writeText(code).then(() => toast('Codice copiato.'));
+  });
+}
+
 async function devices() {
   const p = await L.askPassword('Dispositivi collegati');
   if (!p) return;
   const list = await api('GET', 'devices');
   const el = sheet(`<h3>Dispositivi collegati</h3><p class="muted">Ogni dispositivo resta collegato per 180 giorni dall'ultimo uso.</p>
-    ${list.map(d => `<div class="ver"><div class="grow"><b>${esc(d.name)}</b>${d.current ? ' <span class="chip tag">questo</span>' : ''}<div class="path">Ultimo uso ${esc(fmtWhen(d.last_seen))} · collegato ${esc(fmtWhen(d.created))}${d.pin ? ' · PIN' : ''}${d.remember ? ' · ricordato' : ''}${d.push ? ' · promemoria' : ''}</div></div>
+    ${list.map(d => `<div class="ver"><div class="grow"><b>${esc(d.name)}</b>${d.current ? ' <span class="chip tag">questo</span>' : ''}<div class="path">Ultimo uso ${esc(fmtWhen(d.last_seen))} · collegato ${esc(fmtWhen(d.created))}${d.pin ? ' · PIN' : ''}${d.remember ? ' · ricordato' : ''}${d.push ? ' · promemoria' : ''}${d.widget ? ' · solo attività' : ''}</div></div>
       ${d.current ? '' : `<button class="btn ghost small" data-dev="${d.id}">Scollega</button>`}</div>`).join('')}
     <div class="row-end"><button class="btn primary" data-close>Fatto</button></div>`);
   el.addEventListener('click', async e => {

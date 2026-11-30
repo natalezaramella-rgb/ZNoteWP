@@ -14,8 +14,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZNK_VERSION', '1.13.0');
-define('ZNK_DB_VERSION', '2');
+define('ZNK_VERSION', '1.14.0');
+define('ZNK_DB_VERSION', '3');
 define('ZNK_FILE', __FILE__);
 define('ZNK_DIR', plugin_dir_path(__FILE__));
 define('ZNK_URL', plugin_dir_url(__FILE__));
@@ -38,6 +38,7 @@ require_once ZNK_DIR . 'includes/class-znk-access.php';
 require_once ZNK_DIR . 'includes/class-znk-vault.php';
 require_once ZNK_DIR . 'includes/class-znk-mfa.php';
 require_once ZNK_DIR . 'includes/class-znk-gtasks.php';
+require_once ZNK_DIR . 'includes/class-znk-widget.php';
 
 register_activation_hook(__FILE__, function () {
     ZNK_DB::install();
@@ -67,4 +68,5 @@ add_action('plugins_loaded', function () {
     ZNK_Access::init();
     ZNK_Vault::init();
     ZNK_Mfa::init();
+    ZNK_Widget::init();
 });

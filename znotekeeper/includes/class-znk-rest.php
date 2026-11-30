@@ -35,6 +35,9 @@ class ZNK_REST
                     if (is_wp_error($ctx)) {
                         return $ctx;
                     }
+                    if (!empty($ctx['device']->scope)) {
+                        return self::err('znk_scope', 'Questo collegamento vale solo per il widget.', 403);
+                    }
                     return call_user_func($cb, $req, $ctx);
                 }
                 return call_user_func($cb, $req, null);
@@ -590,7 +593,7 @@ class ZNK_REST
     public static function devices($req, $ctx)
     {
         global $wpdb;
-        $rows = $wpdb->get_results($wpdb->prepare('SELECT id, name, created_at, last_seen, pin_hash, rem_hash, push_endpoint FROM ' . ZNK_DB::t('devices') . ' WHERE user_id = %d ORDER BY last_seen DESC', $ctx['user']->user_id));
+        $rows = $wpdb->get_results($wpdb->prepare('SELECT id, name, created_at, last_seen, pin_hash, rem_hash, push_endpoint, scope FROM ' . ZNK_DB::t('devices') . ' WHERE user_id = %d ORDER BY last_seen DESC', $ctx['user']->user_id));
         $out = [];
         foreach ($rows as $r) {
             $out[] = [
@@ -601,6 +604,7 @@ class ZNK_REST
                 'pin' => !empty($r->pin_hash),
                 'remember' => !empty($r->rem_hash),
                 'push' => !empty($r->push_endpoint),
+                'widget' => $r->scope === 'widget',
                 'current' => (int) $r->id === (int) $ctx['device']->id,
             ];
         }
@@ -642,7 +646,7 @@ class ZNK_REST
 
     // ===================== Dati =====================
 
-    private static function out_item($r, $with_data = true)
+    public static function out_item($r, $with_data = true)
     {
         $big = in_array($r->kind, ['blob', 'drawing'], true);
         return [
@@ -714,7 +718,7 @@ class ZNK_REST
     }
 
     /** Applica una scrittura; restituisce l'elemento salvato o WP_Error (409 in caso di conflitto). */
-    private static function write_item($uid, $id, $p)
+    public static function write_item($uid, $id, $p)
     {
         global $wpdb;
         $t = ZNK_DB::t('items');

@@ -75,6 +75,8 @@ class ZNK_DB
   rem_hash VARCHAR(255) NULL,
   rem_pepper VARCHAR(64) NULL,
   push_endpoint TEXT NULL,
+  scope VARCHAR(16) NULL,
+  wkey TEXT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY token_hash (token_hash),
   KEY user_id (user_id)

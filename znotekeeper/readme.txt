@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.13.0
+Stable tag: 1.14.0
 License: GPLv2 or later
 
 Taccuino (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -36,6 +36,18 @@ Facoltativa, la attiva ogni utente da Impostazioni › Sicurezza. Usa un'app di 
 * 10 codici di riserva monouso. Chi perde telefono e codici rientra con il codice di recupero di 24 caratteri, che spegne la verifica.
 * Il segreto TOTP è cifrato con la chiave del sito; i codici di riserva sono conservati come impronte. I tentativi sono limitati come per la password.
 * Limiti: senza rete le note già scaricate si aprono in sola lettura con la sola password; non protegge da chi amministra il sito.
+
+== Widget Android delle attività ==
+
+App Android leggera (ZNoteKeeper Widget, app/widget/znotekeeper-widget.apk) con un widget per la schermata Home:
+mostra un elenco di attività, le spunta (anche le ricorrenti, creando la successiva) e ne aggiunge di nuove.
+
+* Si scarica e si collega da Impostazioni › App sul telefono e sul PC › Widget Android (password delle note richiesta).
+* La chiave dello spazio arriva al telefono chiusa con una chiave di passaggio che sta solo nel link di collegamento;
+  il sito la consegna una volta sola entro 15 minuti. Sul telefono resta cifrata con una chiave del Keystore di Android.
+* Il collegamento del widget legge solo elenchi e attività e scrive solo spunte e attività nuove: non vede pagine,
+  segreti né impostazioni e non può usare le altre funzioni dell'API. Si scollega da Impostazioni › Sicurezza › Dispositivi collegati.
+* Sorgenti e build in android-widget/ del repository (build.sh). L'APK va firmato sempre con la stessa chiave.
 
 == Email → nota ==
 

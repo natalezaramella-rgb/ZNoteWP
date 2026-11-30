@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0A0C10</color>
+    <color name="widget_bg">#F20F1318</color>
+    <color name="line">#1FFFFFFF</color>
+    <color name="text">#E1E7EF</color>
+    <color name="muted">#8A94A3</color>
+    <color name="accent">#FFD500</color>
+    <color name="late">#FF7A7A</color>
+    <color name="today">#FFD500</color>
+</resources>
