@@ -889,14 +889,26 @@ button.chip.tag:hover{filter:brightness(.96)}
 .psec{border-top:1px solid var(--line);padding:14px 0 6px}
 .psec h4{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .psec h4 .cnt{font-weight:600;letter-spacing:0}
-.pprops{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.pprops>div{display:flex;align-items:center;gap:6px;min-height:46px;padding:6px 12px;border-bottom:1px solid var(--line);min-width:0}
-.pprops>div:nth-last-child(-n+2){border-bottom:0}
+.pprops{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.prw{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);border-bottom:1px solid var(--line)}
+.pprops>:last-child,.pgbox>.prw:last-child{border-bottom:0}
+.prw>div{display:flex;align-items:center;gap:6px;min-height:46px;padding:6px 12px;min-width:0}
 .pprops .k{background:var(--surface-2);color:var(--muted);font-size:13.5px;overflow-wrap:anywhere}
 .pprops input,.pprops select{flex:1;min-width:0;width:100%;border:0;background:transparent;outline:none;min-height:34px;color:var(--ink)}
 .pprops input::placeholder{color:var(--muted);opacity:.6}
 .pprops .v:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
 .pprops .plink{width:34px;height:34px}
+/* gruppi di campi: riquadro con titolo e campi figli */
+.pgrp{padding:10px 10px 12px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.pghead{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 4px 8px}
+.pgt{font-weight:700;font-size:13.5px;color:var(--ink);flex:none}
+.pghead .v{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.pgbox{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.pgbox .k{background:color-mix(in srgb,var(--surface-2) 60%,var(--surface))}
+.pgempty{font-size:13px;margin:0;padding:10px 12px}
+.pfrow.sub{margin-left:32px}
+.pfrow.grp{background:var(--surface-2)}
+.pfilters label.fsub span{padding-left:12px}
 .pnew{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 12px;background:var(--surface-2);margin-bottom:10px}
 .pnew:focus-within{border-color:var(--accent)}
 .pnew input{flex:1;min-width:0;border:0;background:transparent;outline:none;min-height:38px;color:var(--ink)}
@@ -925,3 +937,26 @@ button.chip.tag:hover{filter:brightness(.96)}
 .pfrow .ib{width:36px;height:36px}
 .pfrow .ib[disabled]{opacity:.3}
 .pfform select.field-in{min-height:46px}
+/* Stati: colori, visibilità */
+:root{--st-red:#D9443A;--st-yellow:#B8900A}
+.pstsw{width:22px;height:22px;border-radius:50%;flex:none;border:0;padding:0;background:var(--st);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 12%,transparent);cursor:pointer}
+.opt .pstsw{width:18px;height:18px}
+.opt .pstat{margin-right:4px}
+.pstrow{gap:6px}
+.pstrow.hid .pstname{opacity:.55;text-decoration:line-through}
+.pstname{flex:1;min-width:0;min-height:36px;border:1px solid transparent;background:transparent;border-radius:9px;padding:4px 8px;font:inherit;font-weight:600;color:var(--ink);outline:none}
+.pstname:hover{border-color:var(--line)}
+.pstname:focus{border-color:var(--accent);background:var(--surface)}
+.pstrow .pstn{display:inline-block;min-width:22px;text-align:center;color:var(--muted);font-size:12.5px}
+.pstrow .ib.on{color:var(--ink)}
+.pstadd{display:flex;gap:8px;margin-top:10px}
+.pstadd .field-in{flex:1;min-width:0}
+.pshow{display:grid;grid-template-columns:100px minmax(0,1fr);gap:8px;align-items:start;font-size:13px;color:var(--muted);margin-top:-2px}
+.pshow>span{padding-top:6px}
+.pshow>div{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.pshow .linkbtn{min-height:30px}
+.chip.pst{color:var(--st);background:color-mix(in srgb,var(--st) 14%,transparent);border-color:transparent;font-weight:700;gap:4px}
+.chip.pst.off{color:var(--muted);background:transparent;border:1px dashed var(--line);text-decoration:line-through}
+.pstsel{display:block;position:relative}
+.pstsel select{color:var(--st) !important;font-weight:700}
+.pstsel[style*="transparent"] select{color:var(--ink) !important;font-weight:400}

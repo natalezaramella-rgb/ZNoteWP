@@ -1,4 +1,4 @@
-// Progetti: elenco o Kanban per stato, dettaglio con tecnologia, campi condivisi tra tutti i progetti, tag, note e idee.
+// Progetti: elenco o Kanban per stato, dettaglio con campi condivisi tra tutti i progetti, tag, note e idee.
 // Ogni progetto (kind 'project') e ogni nota/idea (kind 'pnote', figlia del progetto) è un elemento cifrato come gli altri;
 // l'elenco dei campi condivisi sta nelle impostazioni, anch'esse cifrate.
 import { ic } from './icons.js';
@@ -12,13 +12,17 @@ import { uuid } from './crypto.js';
 import { drawFor, openRef } from './notes.js';
 
 // ---------- dati ----------
-const TYPES = { testo: 'Testo', numero: 'Numero', data: 'Data', link: 'Link', scelta: 'Scelta' };
+const TYPES = { testo: 'Testo', numero: 'Numero', data: 'Data', link: 'Link', scelta: 'Scelta', gruppo: 'Gruppo (solo titolo)' };
 const DEF_FIELDS = [{ id: 'stato', name: 'Stato', type: 'scelta', opts: ['Idea', 'In corso', 'In pausa', 'Concluso'] }];
 const KINDS = { idea: ['bulb', 'Idea'], nota: ['note', 'Nota'], todo: ['todo', 'Da fare'] };
 const COLORS = [['', 'Nessuno'], ['#E5534B', 'Rosso'], ['#E8912D', 'Arancione'], ['#D9B42A', 'Giallo'], ['#3FA46A', 'Verde'],
   ['#2AA198', 'Verde acqua'], ['#3B82F6', 'Blu'], ['#8B5CF6', 'Viola'], ['#E05BA6', 'Rosa'], ['#8A949E', 'Grigio']];
 // Colori delle scelte: la prima viola, poi verde, arancione, grigio… (come gli stati Idea, In corso, In pausa, Concluso).
-const OPT_COLORS = ['var(--s4)', 'var(--s2)', 'var(--s1)', 'var(--muted)', 'var(--s3)', 'var(--s5)', 'var(--s6)'];
+const AUTO_KEYS = ['s4', 's2', 's1', 'muted', 's3', 's5', 's6'];
+const OPT_COLORS = AUTO_KEYS.map(k => `var(--${k})`);
+// Colori scelti per gli stati: chiavi legate al tema, così restano leggibili sia in chiaro sia in scuro.
+const ST_COLORS = [['s4', 'Viola'], ['s3', 'Blu'], ['s6', 'Verde acqua'], ['s2', 'Verde'], ['yellow', 'Giallo'], ['s1', 'Arancione'], ['red', 'Rosso'], ['s5', 'Rosa'], ['muted', 'Grigio']];
+const stCss = k => k === 'red' ? 'var(--st-red,#D9443A)' : k === 'yellow' ? 'var(--st-yellow,#B8900A)' : /^(s[1-6]|muted)$/.test(k) ? `var(--${k})` : '';
 
 const title = p => (p && p.d && p.d.title) || 'Senza titolo';
 const projects = () => store.all('project').sort(store.bySort);
@@ -28,7 +32,19 @@ const ro = () => !store.canWrite();
 
 export function fields() {
   const f = store.settings().projFields;
-  return Array.isArray(f) ? f.filter(x => x && x.id && x.name && TYPES[x.type]) : DEF_FIELDS;
+  return Array.isArray(f) ? normFields(f.filter(x => x && x.id && x.name && TYPES[x.type])) : DEF_FIELDS;
+}
+// Raggruppamento a due livelli: un campo con «sub» appartiene al campo principale che lo precede.
+// Il primo campo e i gruppi (solo titolo) restano sempre al primo livello.
+function normFields(list) {
+  return list.map((x, i) => (x.sub && (i === 0 || x.type === 'gruppo')) ? { ...x, sub: false } : x);
+}
+const valueFields = () => fields().filter(f => f.type !== 'gruppo');
+/** Campi principali, ciascuno con i suoi campi figli. */
+function fieldTree(fs = fields()) {
+  const out = [];
+  for (const f of fs) { if (f.sub && out.length) out[out.length - 1].kids.push(f); else out.push({ f, kids: [] }); }
+  return out;
 }
 function saveFields(list) {
   if (!store.canWrite()) return false;
@@ -41,8 +57,29 @@ function laneField() {
   return ch.find(f => f.id === store.settings().projLaneBy) || ch[0] || null;
 }
 function optColor(f, v) {
+  const c = f && f.colors && stCss(f.colors[v]);
+  if (c) return c;
   const i = f && f.opts ? f.opts.indexOf(v) : -1;
   return i < 0 ? 'var(--muted)' : OPT_COLORS[i % OPT_COLORS.length];
+}
+// Stati nascosti: per ogni campo scelta, le scelte i cui progetti non compaiono in elenco e Kanban (impostazione cifrata, vale su tutti i dispositivi).
+const hiddenOf = fid => { const h = (store.settings().projHide || {})[fid]; return Array.isArray(h) ? h : []; };
+/** Scelte nascoste e ancora esistenti; un filtro esplicito su quel campo le rende di nuovo visibili. */
+const hidNow = f => F.ff[f.id] ? [] : hiddenOf(f.id).filter(o => (f.opts || []).includes(o));
+function shown(p) {
+  for (const f of choiceFields()) { const h = hidNow(f); if (h.length && h.includes((p.d.f || {})[f.id] || '')) return false; }
+  return true;
+}
+const anyHidden = () => choiceFields().some(f => hidNow(f).length);
+function setHidden(fid, opt, hide) {
+  if (!store.canWrite()) { toast('Offline: sola lettura.'); return; }
+  store.update('settings', d => {
+    const m = { ...(d.projHide || {}) };
+    const set = new Set(m[fid] || []);
+    if (hide) set.add(opt); else set.delete(opt);
+    m[fid] = [...set];
+    d.projHide = m;
+  });
 }
 const chipFor = (f, v) => v ? `<span class="pstat" style="--st:${optColor(f, v)}">${esc(v)}</span>` : '';
 function fieldText(f, v) {
@@ -51,17 +88,11 @@ function fieldText(f, v) {
   return String(v);
 }
 const safeUrl = v => { const s = String(v || '').trim(); if (!s) return ''; const u = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s; return /^https?:\/\//i.test(u) ? u : ''; };
-const techList = p => String((p.d && p.d.tech) || '').split(/[·,;/+]/).map(s => s.trim()).filter(Boolean);
 
 export function tagCounts() {
   const m = new Map();
   for (const p of projects()) for (const t of p.d.tags || []) m.set(t, (m.get(t) || 0) + 1);
   return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-}
-function techCounts() {
-  const m = new Map();
-  for (const p of projects()) for (const t of techList(p)) { const k = t.toLowerCase(); const e = m.get(k) || [t, 0]; e[1]++; m.set(k, e); }
-  return [...m.values()].sort((a, b) => a[0].localeCompare(b[0]));
 }
 
 // ---------- filtri ----------
@@ -70,14 +101,13 @@ const filtering = () => !!(F.q.trim() || F.tags.length || Object.values(F.ff).so
 function hay(p) {
   const f = p.d.f || {};
   const ns = notesOf(p.id).map(n => (n.d.t || '') + ' ' + mdText(n.d.md || '')).join(' ');
-  return norm([p.d.title, p.d.desc, p.d.tech, ...(p.d.tags || []).map(t => '#' + t), ...Object.values(f), ns].join(' '));
+  return norm([p.d.title, p.d.desc, ...(p.d.tags || []).map(t => '#' + t), ...Object.values(f), ns].join(' '));
 }
 function match(p) {
   if (F.tags.length && !F.tags.every(t => (p.d.tags || []).includes(t))) return false;
   const fs = fields();
   for (const [k, v] of Object.entries(F.ff)) {
     if (!v) continue;
-    if (k === 'tech') { if (!techList(p).some(t => t.toLowerCase() === v.toLowerCase())) return false; continue; }
     const fd = fs.find(x => x.id === k);
     if (!fd) continue;
     const pv = String(((p.d.f || {})[k]) ?? '').trim();
@@ -108,19 +138,22 @@ function activeHTML() {
   const out = F.tags.map(t => `<button class="chip tag on" data-a="untag" data-tag="${esc(t)}">#${esc(t)} ${ic('close')}</button>`);
   for (const [k, v] of Object.entries(F.ff)) {
     if (!v) continue;
-    const n = k === 'tech' ? 'Tecnologia' : (fs.find(f => f.id === k) || {}).name;
+    const n = (fs.find(f => f.id === k) || {}).name;
     if (!n) continue;
     out.push(`<button class="chip on" data-a="unff" data-k="${esc(k)}">${esc(n)}: ${v === '__empty' ? '(vuoto)' : v === '__any' ? '(compilato)' : esc(v)} ${ic('close')}</button>`);
   }
-  return out.length ? out.join('') + '<button class="linkbtn" data-a="clear">Azzera</button>' : '';
+  const fl = out.length;
+  for (const f of choiceFields()) for (const o of hidNow(f))
+    out.push(`<button class="chip pst off" data-a="unhide" data-k="${esc(f.id)}" data-o="${esc(o)}" style="--st:${optColor(f, o)}" title="Mostra di nuovo i progetti «${esc(o)}»">${ic('eyeoff', 'sm')}${esc(o)} ${ic('close')}</button>`);
+  return out.length ? out.join('') + (fl ? '<button class="linkbtn" data-a="clear">Azzera</button>' : '') : '';
 }
 function filtersHTML() {
   const fs = fields();
   const opt = (k, v, l) => `<option value="${esc(v)}" ${F.ff[k] === v ? 'selected' : ''}>${esc(l)}</option>`;
   const sel = (k, opts) => `<select data-ff="${esc(k)}">${opt(k, '', 'Qualsiasi')}${opts.map(o => opt(k, o, o)).join('')}${opt(k, '__any', '(compilato)')}${opt(k, '__empty', '(vuoto)')}</select>`;
-  return `<label><span>Tecnologia</span><select data-ff="tech">${opt('tech', '', 'Qualsiasi')}${techCounts().map(([t]) => opt('tech', t, t)).join('')}</select></label>`
-    + fs.map(f => `<label><span>${esc(f.name)}</span>${f.type === 'scelta' ? sel(f.id, f.opts || [])
-      : `<input data-ff="${esc(f.id)}" type="search" value="${esc(F.ff[f.id] && !F.ff[f.id].startsWith('__') ? F.ff[f.id] : '')}" placeholder="contiene…" autocomplete="off">`}</label>`).join('')
+  const show = f => { const h = hiddenOf(f.id); return `<div class="pshow ${f.sub ? 'fsub' : ''}"><span>Mostra</span><div>${(f.opts || []).map(o => `<button class="chip pst ${h.includes(o) ? 'off' : ''} needs-net" data-a="stshow" data-k="${esc(f.id)}" data-o="${esc(o)}" aria-pressed="${!h.includes(o)}" style="--st:${optColor(f, o)}" title="${h.includes(o) ? 'Mostra' : 'Nascondi'} i progetti «${esc(o)}»">${ic(h.includes(o) ? 'eyeoff' : 'eye', 'sm')}${esc(o)}</button>`).join('')}<button class="linkbtn needs-net" data-a="states" data-k="${esc(f.id)}">${ic('pen', 'sm')}Stati e colori</button></div></div>`; };
+  return fs.filter(f => f.type !== 'gruppo').map(f => `<label class="${f.sub ? 'fsub' : ''}"><span>${esc(f.name)}</span>${f.type === 'scelta' ? sel(f.id, f.opts || [])
+      : `<input data-ff="${esc(f.id)}" type="search" value="${esc(F.ff[f.id] && !F.ff[f.id].startsWith('__') ? F.ff[f.id] : '')}" placeholder="contiene…" autocomplete="off">`}</label>${f.type === 'scelta' ? show(f) : ''}`).join('')
     + '<button class="linkbtn" data-a="fields">' + ic('sliders', 'sm') + 'Gestisci campi</button>';
 }
 function rowHTML(p) {
@@ -130,7 +163,7 @@ function rowHTML(p) {
   return `<button class="prow ${sel}" data-a="open" data-id="${p.id}">
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${chipFor(lf, st)}</span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
-    <span class="pm">${p.d.tech ? `<span class="chip ptech">${esc(p.d.tech)}</span>` : ''}${(p.d.tags || []).map(t => `<span class="chip tag">#${esc(t)}</span>`).join('')}</span>
+    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag">#${esc(t)}</span>`).join('')}</span>` : ''}
   </button>`;
 }
 
@@ -158,7 +191,7 @@ export function renderSide(el) {
       <button class="fab needs-net" data-a="new" data-only="phone">${ic('plus')}Progetto</button>`;
     bindSide(el);
   }
-  const vis = projects().filter(match);
+  const vis = projects().filter(p => match(p) && shown(p));
   const all = projects();
   $$('.pvseg button', el).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
   const fi = $('#pFind', el);
@@ -172,9 +205,10 @@ export function renderSide(el) {
   tb.setAttribute('aria-expanded', String(F.open));
   const pf = $('.pfilters', el);
   pf.hidden = !F.open;
-  if (F.open && !pf.contains(document.activeElement)) pf.innerHTML = filtersHTML();
+  const ae = document.activeElement;
+  if (F.open && !(pf.contains(ae) && ae.matches('input,select'))) pf.innerHTML = filtersHTML();
   $('.pactive', el).innerHTML = activeHTML();
-  $('.pcount', el).textContent = filtering() ? `${vis.length} di ${all.length} progetti` : (all.length ? `${all.length} ${all.length === 1 ? 'progetto' : 'progetti'}` : '');
+  $('.pcount', el).textContent = filtering() || anyHidden() ? `${vis.length} di ${all.length} progetti` : (all.length ? `${all.length} ${all.length === 1 ? 'progetto' : 'progetti'}` : '');
   el.classList.toggle('pboard-on', phoneBoard);
   const body = $('.pbody', el);
   if (phoneBoard) { boardInto(body, vis); return; }
@@ -185,7 +219,8 @@ export function renderSide(el) {
   }
   const sc = body.scrollTop;
   body.innerHTML = !all.length ? `<div class="empty"><b>Nessun progetto</b>Crea il primo progetto con il pulsante +.<br><br><button class="btn primary needs-net" data-a="new">${ic('plus', 'sm')}Nuovo progetto</button></div>`
-    : !vis.length ? '<div class="empty"><b>Nessun progetto corrisponde</b>Prova un\'altra parola o togli qualche filtro.</div>'
+    : !vis.length ? (filtering() ? '<div class="empty"><b>Nessun progetto corrisponde</b>Prova un\'altra parola o togli qualche filtro.</div>'
+      : '<div class="empty"><b>Tutti i progetti sono in stati nascosti</b>Tocca uno stato qui sopra per mostrarlo di nuovo.</div>')
       : vis.map(rowHTML).join('');
   body.scrollTop = sc;
 }
@@ -229,6 +264,9 @@ function commonAction(b, el) {
     case 'clear': { const fi = $('#pFind'); if (fi) fi.value = ''; setF({ q: '', tags: [], ff: {} }); return true; }
     case 'ftoggle': setF({ open: !F.open }); return true;
     case 'fields': manageFields(); return true;
+    case 'stshow': setHidden(b.dataset.k, b.dataset.o, b.getAttribute('aria-pressed') === 'true'); return true;
+    case 'unhide': setHidden(b.dataset.k, b.dataset.o, false); return true;
+    case 'states': { const k = b.dataset.k || (laneField() || {}).id; if (k) manageStates(k); return true; }
     case 'lane-jump': { const ln = $(`.plane[data-lane="${CSS.escape(b.dataset.lane)}"]`, el); if (ln) ln.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }); return true; }
   }
   return false;
@@ -239,24 +277,24 @@ function setLaneBy(fid) { if (store.canWrite()) store.update('settings', d => { 
 function cardHTML(p, lf) {
   const f = p.d.f || {};
   const n = notesOf(p.id);
-  const extra = fields().filter(x => x !== lf && x.type !== 'scelta' && f[x.id]).slice(0, 2);
+  const extra = valueFields().filter(x => x !== lf && x.type !== 'scelta' && f[x.id]).slice(0, 2);
   const sel = app.R.proj === p.id ? 'sel' : '';
   return `<div class="pcard ${sel}" data-a="open" data-id="${p.id}" tabindex="0" role="button" aria-label="${esc(title(p))}">
     <span class="handle pgrab" data-a="drag" aria-label="Trascina per cambiare ${esc(lf.name.toLowerCase())}">${ic('drag')}</span>
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span></span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
-    ${p.d.tech || (p.d.tags || []).length ? `<span class="pm">${p.d.tech ? `<span class="chip ptech">${esc(p.d.tech)}</span>` : ''}${(p.d.tags || []).map(t => `<span class="chip tag">#${esc(t)}</span>`).join('')}</span>` : ''}
+    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag">#${esc(t)}</span>`).join('')}</span>` : ''}
     <span class="pfoot">${n.length ? `<span title="Note e idee">${ic('bulb', 'sm')}${n.length}</span>` : ''}${extra.map(x => `<span title="${esc(x.name)}">${esc(fieldText(x, f[x.id]))}</span>`).join('')}</span>
   </div>`;
 }
 function boardHTML(vis) {
   const lf = laneField();
   if (!lf) return `<div class="empty" style="margin:auto"><b>Serve un campo «scelta»</b>Le colonne del Kanban seguono un campo di tipo scelta, come Stato.<br><br><button class="btn primary needs-net" data-a="fields">Gestisci campi</button></div>`;
-  const lanes = [...(lf.opts || []), ''];
+  const lanes = [...(lf.opts || []).filter(o => !hidNow(lf).includes(o)), ''];
   const inLane = l => vis.filter(p => { const v = (p.d.f || {})[lf.id] || ''; return l ? v === l : !(lf.opts || []).includes(v); });
   return lanes.map(l => {
     const cs = inLane(l);
-    if (!l && !cs.length && filtering()) return '';
+    if (!l && !cs.length && (filtering() || anyHidden())) return '';
     return `<section class="lane plane" data-lane="${esc(l)}" style="--st:${l ? optColor(lf, l) : 'var(--muted)'}">
       <header class="lane-h"><h3><span class="pstat" style="--st:${l ? optColor(lf, l) : 'var(--muted)'}">${esc(l || 'Senza ' + lf.name.toLowerCase())}</span></h3><span class="cnt">${cs.length || ''}</span></header>
       <div class="lane-body" data-lanebody="${esc(l)}">${cs.map(p => cardHTML(p, lf)).join('') || `<div class="lane-empty">${filtering() ? 'Nessun progetto corrisponde.' : 'Trascina qui un progetto.'}</div>`}</div>
@@ -267,7 +305,9 @@ function boardHTML(vis) {
 function laneCtlHTML(vis) {
   const ch = choiceFields();
   const lf = laneField();
+  const nh = lf ? hidNow(lf).length : 0;
   return `${ch.length > 1 ? `<label class="planeby">Colonne per <select id="pLaneBy" class="needs-net">${ch.map(f => `<option value="${esc(f.id)}" ${lf && f.id === lf.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : ''}
+    ${lf ? `<button class="btn ghost small needs-net" data-a="states" data-k="${esc(lf.id)}">${ic('sliders', 'sm')}${esc(lf.name)}: colori e visibilità${nh ? ` · ${nh} ${nh === 1 ? 'nascosto' : 'nascosti'}` : ''}</button>` : ''}
     <span class="muted">${vis.length} ${vis.length === 1 ? 'progetto' : 'progetti'}${lf ? ` · trascina una scheda per cambiare ${esc(lf.name.toLowerCase())}` : ''}</span>`;
 }
 /** Disegna le colonne dentro «host» conservando gli scorrimenti. */
@@ -283,7 +323,7 @@ function boardInto(host, vis) {
   $$('.lane-body', board).forEach(b => { keepY[b.dataset.lanebody] = b.scrollTop; });
   $('.planectl', host).innerHTML = laneCtlHTML(vis);
   const lf = laneField();
-  $('.lanechips', host).innerHTML = lf ? [...(lf.opts || []), ''].map(l => `<button class="tab" data-a="lane-jump" data-lane="${esc(l)}">${esc(l || 'Senza ' + lf.name.toLowerCase())}</button>`).join('') : '';
+  $('.lanechips', host).innerHTML = lf ? [...(lf.opts || []).filter(o => !hidNow(lf).includes(o)), ''].map(l => `<button class="tab" data-a="lane-jump" data-lane="${esc(l)}">${esc(l || 'Senza ' + lf.name.toLowerCase())}</button>`).join('') : '';
   board.innerHTML = boardHTML(vis);
   board.scrollLeft = keepX;
   $$('.lane-body', board).forEach(b => { if (keepY[b.dataset.lanebody]) b.scrollTop = keepY[b.dataset.lanebody]; });
@@ -320,7 +360,7 @@ export function renderBoard(el) {
     }, { passive: false });
     bindDrag(el);
   }
-  boardInto(el, projects().filter(match));
+  boardInto(el, projects().filter(p => match(p) && shown(p)));
 }
 
 // Trascinamento delle schede tra le colonne (puntatore: mouse, dito sulla maniglia, penna).
@@ -438,7 +478,7 @@ export function newProject(lane) {
   else if (lf && lf.opts && lf.opts.length && F.ff[lf.id] && !F.ff[lf.id].startsWith('__')) f[lf.id] = F.ff[lf.id];
   else if (lf && lf.opts && lf.opts.length) f[lf.id] = lf.opts[0];
   const first = projects()[0];
-  const id = store.create('project', null, { title: '', desc: '', tech: '', tags: [...F.tags], color: '', f }, { sort: first ? first.sort - 1000 : 1000 });
+  const id = store.create('project', null, { title: '', desc: '', tags: [...F.tags], color: '', f }, { sort: first ? first.sort - 1000 : 1000 });
   focusTitle = id;
   app.go({ view: 'projects', proj: id });
 }
@@ -466,6 +506,7 @@ function fieldForm(f = {}) {
     <label class="flab">Nome</label><input class="field-in" name="name" value="${esc(f.name || '')}" placeholder="es. Cliente, Budget, Scadenza" autocomplete="off" maxlength="40">
     <label class="flab">Tipo</label><select class="field-in" name="type" ${f.id ? 'disabled' : ''}>${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${(f.type || 'testo') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
     <div class="popts" ${(f.type || 'testo') === 'scelta' ? '' : 'hidden'}><label class="flab">Scelte possibili (una per riga)</label><textarea class="field-in" name="opts" rows="4" placeholder="Idea&#10;In corso&#10;Concluso">${esc((f.opts || []).join('\n'))}</textarea></div>
+    ${f.id ? '' : (() => { const tops = fields().filter(x => !x.sub); return tops.length ? `<div class="pparent"><label class="flab">Dentro il gruppo</label><select class="field-in" name="parent"><option value="">Nessuno (campo principale)</option>${tops.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>` : ''; })()}
     <p class="muted" style="font-size:13px">${f.id ? 'Le modifiche valgono per tutti i progetti.' : 'Il campo compare vuoto in tutti i progetti ed entra subito in ricerca e filtri.'}</p>
     <div class="err"></div>
     <div class="row-end"><button type="button" class="btn ghost" data-close>Annulla</button><button class="btn primary">${f.id ? 'Salva' : 'Aggiungi'}</button></div></form>`;
@@ -476,21 +517,31 @@ function readFieldForm(el, f) {
   const type = f && f.id ? f.type : String(fd.get('type') || 'testo');
   const opts = [...new Set(String(fd.get('opts') || '').split(/\n/).map(s => s.trim().slice(0, 40)).filter(Boolean))];
   if (!name) return { err: 'Scrivi il nome del campo.' };
-  if (norm(name) === 'tecnologia' || fields().some(x => x.id !== (f && f.id) && norm(x.name) === norm(name))) return { err: 'Esiste già un campo con questo nome.' };
+  if (fields().some(x => x.id !== (f && f.id) && norm(x.name) === norm(name))) return { err: 'Esiste già un campo con questo nome.' };
   if (type === 'scelta' && !opts.length) return { err: 'Scrivi almeno una scelta.' };
-  return { name, type, opts };
+  return { name, type, opts, parent: type === 'gruppo' ? '' : String(fd.get('parent') || '') };
 }
 export function newField() {
   if (!store.canWrite()) { toast('Offline: sola lettura.'); return; }
   const el = sheet(`<h3>Nuovo campo</h3>${fieldForm()}`, { label: 'Nuovo campo' });
-  $('[name=type]', el).addEventListener('change', e => { $('.popts', el).hidden = e.target.value !== 'scelta'; });
+  $('[name=type]', el).addEventListener('change', e => { $('.popts', el).hidden = e.target.value !== 'scelta'; const pp = $('.pparent', el); if (pp) pp.hidden = e.target.value === 'gruppo'; });
   $('form', el).addEventListener('submit', e => {
     e.preventDefault();
     const r = readFieldForm(el);
     if (r.err) { $('.err', el).textContent = r.err; return; }
     const f = { id: uuid().slice(0, 12), name: r.name, type: r.type };
     if (r.type === 'scelta') f.opts = r.opts;
-    if (saveFields([...fields(), f])) { closeOverlay(); toast(`Campo «${r.name}» aggiunto a tutti i progetti`); }
+    const list = [...fields()];
+    const pi = r.parent ? list.findIndex(x => x.id === r.parent) : -1;
+    if (pi >= 0) {
+      // In fondo al gruppo scelto.
+      let at = pi + 1;
+      while (at < list.length && list[at].sub) at++;
+      list.splice(at, 0, { ...f, sub: true });
+    } else list.push(f);
+    // Dalla 1.16.0 la tecnologia era un campo fisso: un nuovo campo di testo con lo stesso nome ne riprende i valori.
+    if (norm(r.name) === 'tecnologia' && r.type === 'testo') for (const p of projects()) if (p.d.tech) store.update(p.id, d => { d.f = { ...(d.f || {}), [f.id]: d.tech }; delete d.tech; });
+    if (saveFields(list)) { closeOverlay(); toast(r.type === 'gruppo' ? `Gruppo «${r.name}» creato: sposta i campi sotto e rientrali` : `Campo «${r.name}» aggiunto a tutti i progetti`); }
   });
 }
 function editField(fid) {
@@ -508,6 +559,7 @@ function editField(fid) {
       nf.opts = r.opts;
       if ((f.opts || []).length === r.opts.length) f.opts.forEach((o, i) => { if (o !== r.opts[i]) ren[o] = r.opts[i]; });
     }
+    if (Object.keys(ren).length) { renameKeys(nf, ren); renameHidden(fid, ren); }
     if (!saveFields(fields().map(x => x.id === fid ? nf : x))) return;
     if (Object.keys(ren).length) for (const p of projects()) { const v = (p.d.f || {})[fid]; if (v && ren[v] !== undefined) store.update(p.id, d => { d.f = { ...(d.f || {}), [fid]: ren[v] }; }); }
     closeOverlay();
@@ -518,24 +570,81 @@ async function deleteField(fid) {
   const f = fields().find(x => x.id === fid);
   if (!f) return;
   const used = projects().filter(p => (p.d.f || {})[fid]);
-  if (!await confirmDialog(`Eliminare il campo «${esc(f.name)}»?`, `Il campo sparisce da tutti i progetti${used.length ? `, insieme ai valori scritti in ${used.length} ${used.length === 1 ? 'progetto' : 'progetti'}` : ''}.`, { ok: 'Elimina', danger: true })) { manageFields(); return; }
-  if (!saveFields(fields().filter(x => x.id !== fid))) return;
+  if (!await confirmDialog(`Eliminare il campo «${esc(f.name)}»?`, `${f.type === 'gruppo' ? 'Il gruppo sparisce da tutti i progetti; i suoi campi restano, al primo livello' : 'Il campo sparisce da tutti i progetti'}${used.length ? `, insieme ai valori scritti in ${used.length} ${used.length === 1 ? 'progetto' : 'progetti'}` : ''}.`, { ok: 'Elimina', danger: true })) { manageFields(); return; }
+  const all = fields(), at = all.findIndex(x => x.id === fid);
+  const kidIds = new Set(); for (let k = at + 1; k < all.length && all[k].sub; k++) kidIds.add(all[k].id);
+  if (!saveFields(all.filter(x => x.id !== fid).map(x => kidIds.has(x.id) ? { ...x, sub: false } : x))) return;
   for (const p of used) store.update(p.id, d => { const nf = { ...(d.f || {}) }; delete nf[fid]; d.f = nf; });
   if (F.ff[fid]) { const ff = { ...F.ff }; delete ff[fid]; F.ff = ff; }
   toast(`Campo «${f.name}» eliminato`);
   manageFields();
 }
+// Blocchi per lo spostamento: un campo principale si porta dietro i suoi figli.
+function blockAt(list, i) { let e = i + 1; while (e < list.length && list[e].sub) e++; return [i, e]; }
+function moveField(id, dir) {
+  const list = [...fields()];
+  const i = list.findIndex(x => x.id === id);
+  if (i < 0) return false;
+  const f = list[i];
+  if (f.sub) {
+    // Un figlio si sposta solo tra i figli dello stesso gruppo (per uscirne si toglie il rientro).
+    const j = i + dir;
+    if (j < 0 || j >= list.length || !list[j].sub) return false;
+    [list[i], list[j]] = [list[j], list[i]];
+    return saveFields(list);
+  }
+  const [s0, e0] = blockAt(list, i);
+  const block = list.slice(s0, e0);
+  const rest = [...list.slice(0, s0), ...list.slice(e0)];
+  const tops = rest.map((x, k) => x.sub ? -1 : k).filter(k => k >= 0);
+  let at;
+  if (dir < 0) { const prev = tops.filter(k => k < s0); if (!prev.length) return false; at = prev[prev.length - 1]; }
+  else { const next = tops.filter(k => k >= s0); if (!next.length) return false; at = blockAt(rest, next[0])[1]; }
+  rest.splice(at, 0, ...block);
+  return saveFields(rest);
+}
+function indentField(id, on) {
+  const list = [...fields()];
+  const i = list.findIndex(x => x.id === id);
+  if (i < 0) return false;
+  if (on) {
+    if (i === 0 || list[i].type === 'gruppo' || (list[i + 1] && list[i + 1].sub)) return false;
+    list[i] = { ...list[i], sub: true };
+  } else {
+    // Esce dal gruppo e va subito dopo l'ultimo campo del gruppo, così non si prende i fratelli come figli.
+    const f = { ...list[i], sub: false };
+    list.splice(i, 1);
+    let at = i;
+    while (at < list.length && list[at].sub) at++;
+    list.splice(at, 0, f);
+  }
+  return saveFields(list);
+}
 export function manageFields() {
   const fs = fields();
   const ps = projects();
-  const el = sheet(`<h3>Campi dei progetti</h3>
-    <p class="muted" style="font-size:13px">Valgono per tutti i progetti. Titolo, descrizione, tecnologia, tag e note ci sono sempre.</p>
-    <div class="pflist">${fs.length ? fs.map((f, i) => `<div class="pfrow">
-      <div class="grow"><b>${esc(f.name)}</b><small>${TYPES[f.type]}${f.type === 'scelta' ? ' · ' + esc((f.opts || []).join(', ')) : ''} · compilato in ${ps.filter(p => (p.d.f || {})[f.id]).length} di ${ps.length}</small></div>
-      <button class="ib needs-net" data-f="up" data-id="${f.id}" aria-label="Sposta su" ${i ? '' : 'disabled'}>${ic('up', 'sm')}</button>
-      <button class="ib needs-net" data-f="down" data-id="${f.id}" aria-label="Sposta giù" ${i < fs.length - 1 ? '' : 'disabled'}>${ic('down', 'sm')}</button>
+  const tops = fs.filter(x => !x.sub);
+  const row = (f, i) => {
+    const kids = !f.sub && fs[i + 1] && fs[i + 1].sub;
+    const tIdx = tops.indexOf(f);
+    const canUp = f.sub ? !!(fs[i - 1] && fs[i - 1].sub) : tIdx > 0;
+    const canDown = f.sub ? !!(fs[i + 1] && fs[i + 1].sub) : tIdx < tops.length - 1;
+    const canIn = !f.sub && i > 0 && f.type !== 'gruppo' && !kids;
+    const info = f.type === 'gruppo' ? `Gruppo · ${fieldTree(fs).find(n => n.f === f).kids.length} campi`
+      : `${TYPES[f.type]}${f.type === 'scelta' ? ' · ' + esc((f.opts || []).join(', ')) : ''} · compilato in ${ps.filter(p => (p.d.f || {})[f.id]).length} di ${ps.length}`;
+    return `<div class="pfrow ${f.sub ? 'sub' : ''} ${f.type === 'gruppo' ? 'grp' : ''}">
+      <div class="grow"><b>${esc(f.name)}</b><small>${info}</small></div>
+      ${f.sub ? `<button class="ib needs-net" data-f="out" data-id="${f.id}" aria-label="Togli il rientro" title="Togli dal gruppo">${ic('back', 'sm')}</button>`
+        : `<button class="ib needs-net" data-f="in" data-id="${f.id}" aria-label="Rientra nel gruppo sopra" title="Metti nel gruppo del campo sopra" ${canIn ? '' : 'disabled'}>${ic('fwd', 'sm')}</button>`}
+      <button class="ib needs-net" data-f="up" data-id="${f.id}" aria-label="Sposta su" ${canUp ? '' : 'disabled'}>${ic('up', 'sm')}</button>
+      <button class="ib needs-net" data-f="down" data-id="${f.id}" aria-label="Sposta giù" ${canDown ? '' : 'disabled'}>${ic('down', 'sm')}</button>
+      ${f.type === 'scelta' ? `<button class="ib needs-net" data-f="states" data-id="${f.id}" aria-label="Scelte, colori e visibilità" title="Scelte, colori e visibilità">${ic('eye', 'sm')}</button>` : ''}
       <button class="ib needs-net" data-f="edit" data-id="${f.id}" aria-label="Modifica">${ic('pen', 'sm')}</button>
-      <button class="ib needs-net" data-f="del" data-id="${f.id}" aria-label="Elimina">${ic('trash', 'sm')}</button></div>`).join('') : '<p class="muted">Nessun campo.</p>'}</div>
+      <button class="ib needs-net" data-f="del" data-id="${f.id}" aria-label="Elimina">${ic('trash', 'sm')}</button></div>`;
+  };
+  const el = sheet(`<h3>Campi dei progetti</h3>
+    <p class="muted" style="font-size:13px">Valgono per tutti i progetti, nello stesso ordine. Con il rientro (→) un campo entra nel gruppo del campo sopra e nel dettaglio compare nel suo riquadro. Titolo, descrizione, tag e note ci sono sempre.</p>
+    <div class="pflist">${fs.length ? fs.map(row).join('') : '<p class="muted">Nessun campo.</p>'}</div>
     <div class="row-end"><button class="btn ghost" data-f="new">${ic('plus', 'sm')}Nuovo campo</button><button class="btn primary" data-close>Fatto</button></div>`, { label: 'Campi dei progetti', wide: true });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-f]');
@@ -544,13 +653,119 @@ export function manageFields() {
     if (b.dataset.f === 'new') { closeOverlay(); newField(); return; }
     if (!store.canWrite()) return;
     if (b.dataset.f === 'edit') { editField(id); return; }
+    if (b.dataset.f === 'states') { manageStates(id, manageFields); return; }
     if (b.dataset.f === 'del') { deleteField(id); return; }
-    const list = [...fields()];
-    const i = list.findIndex(x => x.id === id), j = b.dataset.f === 'up' ? i - 1 : i + 1;
-    if (i < 0 || j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    saveFields(list);
-    setTimeout(manageFields, 30);
+    const ok = b.dataset.f === 'in' ? indentField(id, true) : b.dataset.f === 'out' ? indentField(id, false) : moveField(id, b.dataset.f === 'up' ? -1 : 1);
+    if (ok) setTimeout(manageFields, 30);
+  });
+}
+
+// ---------- scelte (stati): aggiungere, rinominare, colori, nascondere ----------
+/** Rinomina le chiavi dei colori di un campo scelta. */
+function renameKeys(f, ren) {
+  if (!f.colors) return;
+  const c = {};
+  for (const [k, v] of Object.entries(f.colors)) c[ren[k] !== undefined ? ren[k] : k] = v;
+  f.colors = c;
+}
+function renameHidden(fid, ren) {
+  const h = hiddenOf(fid);
+  if (!h.some(o => ren[o] !== undefined) || !store.canWrite()) return;
+  store.update('settings', d => { d.projHide = { ...(d.projHide || {}), [fid]: h.map(o => ren[o] !== undefined ? ren[o] : o) }; });
+}
+function patchField(fid, fn) {
+  const list = fields().map(x => x.id === fid ? structuredClone(x) : x);
+  const f = list.find(x => x.id === fid);
+  if (!f || fn(f) === false) return false;
+  return saveFields(list);
+}
+export function manageStates(fid, back) {
+  const f = fields().find(x => x.id === fid && x.type === 'scelta');
+  if (!f) return;
+  const opts = f.opts || [];
+  const hid = hiddenOf(fid);
+  const ps = projects();
+  const cnt = o => ps.filter(p => (p.d.f || {})[fid] === o).length;
+  const again = () => setTimeout(() => manageStates(fid, back), 30);
+  const row = (o, i) => {
+    const h = hid.includes(o);
+    return `<div class="pfrow pstrow ${h ? 'hid' : ''}" data-o="${esc(o)}">
+      <button class="pstsw needs-net" data-s="color" style="--st:${optColor(f, o)}" aria-label="Colore di ${esc(o)}" title="Cambia colore"></button>
+      <input class="pstname needs-net" value="${esc(o)}" maxlength="40" aria-label="Nome" autocomplete="off" enterkeyhint="done">
+      <small class="pstn" title="Progetti in questo stato">${cnt(o)}</small>
+      <button class="ib needs-net ${h ? '' : 'on'}" data-s="vis" aria-pressed="${!h}" aria-label="${h ? 'Mostra' : 'Nascondi'} i progetti «${esc(o)}»" title="${h ? 'Nascosti: tocca per mostrarli' : 'Visibili: tocca per nasconderli'}">${ic(h ? 'eyeoff' : 'eye', 'sm')}</button>
+      <button class="ib needs-net" data-s="up" aria-label="Sposta su" ${i ? '' : 'disabled'}>${ic('up', 'sm')}</button>
+      <button class="ib needs-net" data-s="down" aria-label="Sposta giù" ${i < opts.length - 1 ? '' : 'disabled'}>${ic('down', 'sm')}</button>
+      <button class="ib needs-net" data-s="del" aria-label="Elimina">${ic('trash', 'sm')}</button></div>`;
+  };
+  const el = sheet(`<h3>${esc(f.name)}</h3>
+    <p class="muted" style="font-size:13px">Scelte possibili, nell'ordine delle colonne del Kanban. Il pallino cambia il colore dell'etichetta, l'occhio mostra o nasconde i progetti in quello stato (in elenco e nel Kanban). Per rinominare scrivi sul nome.</p>
+    <div class="pflist">${opts.map(row).join('') || '<p class="muted">Nessuna scelta.</p>'}</div>
+    <form class="pstadd needs-net"><input class="field-in" name="o" placeholder="Nuovo stato, poi Invio" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Nuovo stato"><button class="btn ghost">${ic('plus', 'sm')}Aggiungi</button></form>
+    <p class="err" role="alert"></p>
+    <div class="row-end">${back ? `<button class="btn ghost" data-s="back">${ic('back', 'sm')}Campi</button>` : ''}<button class="btn primary" data-close>Fatto</button></div>`, { label: f.name, wide: true });
+  const err = m => { $('.err', el).textContent = m; };
+  $('.pstadd', el).addEventListener('submit', e => {
+    e.preventDefault();
+    const v = e.target.o.value.trim().slice(0, 40);
+    if (!v) return;
+    if (opts.some(o => norm(o) === norm(v))) { err(`«${v}» c'è già.`); return; }
+    if (!store.canWrite()) { err('Offline: sola lettura.'); return; }
+    // Un nuovo stato prende il primo colore non ancora usato.
+    const used = new Set(opts.map((o, i) => (f.colors || {})[o] || AUTO_KEYS[i % AUTO_KEYS.length]));
+    const col = (ST_COLORS.find(([k]) => !used.has(k)) || ST_COLORS[0])[0];
+    if (patchField(fid, x => { x.opts = [...(x.opts || []), v]; x.colors = { ...(x.colors || {}), [v]: col }; })) again();
+  });
+  const rename = async inp => {
+    const o = inp.closest('[data-o]').dataset.o;
+    const v = inp.value.trim().slice(0, 40);
+    if (v === o) return;
+    if (!v || opts.some(x => x !== o && norm(x) === norm(v))) { inp.value = o; err(v ? `«${v}» c'è già.` : 'Il nome non può essere vuoto.'); return; }
+    if (!store.canWrite()) { inp.value = o; err('Offline: sola lettura.'); return; }
+    const ren = { [o]: v };
+    if (!patchField(fid, x => { x.opts = x.opts.map(y => y === o ? v : y); renameKeys(x, ren); })) return;
+    renameHidden(fid, ren);
+    for (const p of ps) if ((p.d.f || {})[fid] === o) store.update(p.id, d => { d.f = { ...(d.f || {}), [fid]: v }; });
+    if (F.ff[fid] === o) F.ff = { ...F.ff, [fid]: v };
+    toast(`«${o}» rinominato in «${v}»`);
+    again();
+  };
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.pstname')) { e.preventDefault(); e.target.blur(); } });
+  el.addEventListener('focusout', e => { if (e.target.matches('.pstname')) rename(e.target); });
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-s]');
+    if (!b || b.disabled) return;
+    if (b.dataset.s === 'back') { closeOverlay(); back(); return; }
+    if (!store.canWrite()) { err('Offline: sola lettura.'); return; }
+    const o = b.closest('[data-o]').dataset.o;
+    const i = opts.indexOf(o);
+    switch (b.dataset.s) {
+      case 'vis': setHidden(fid, o, !hid.includes(o)); again(); return;
+      case 'up': case 'down': {
+        const j = i + (b.dataset.s === 'up' ? -1 : 1);
+        if (patchField(fid, x => { const a = [...x.opts]; [a[i], a[j]] = [a[j], a[i]]; x.opts = a; })) again();
+        return;
+      }
+      case 'color': {
+        const cur = (f.colors || {})[o] || '';
+        const c = await choose(`Colore di «${o}»`, [{ value: '', label: 'Automatico', html: `<span class="pstsw" style="--st:${OPT_COLORS[i % OPT_COLORS.length]}"></span><span>Automatico</span>` },
+          ...ST_COLORS.map(([k, l]) => ({ value: k, label: l, html: `<span class="pstsw" style="--st:${stCss(k)}"></span><span class="pstat" style="--st:${stCss(k)}">${esc(o)}</span><span>${esc(l)}</span>` }))], { current: cur });
+        if (c !== null) patchField(fid, x => { const m = { ...(x.colors || {}) }; if (c) m[o] = c; else delete m[o]; x.colors = m; });
+        again();
+        return;
+      }
+      case 'del': {
+        if (opts.length === 1) { err('Serve almeno una scelta: per togliere il campo usa Gestisci campi.'); return; }
+        const n = cnt(o);
+        if (!await confirmDialog(`Eliminare «${esc(o)}»?`, n ? `${n} ${n === 1 ? 'progetto resta' : 'progetti restano'} senza ${esc(f.name.toLowerCase())}: li trovi nella colonna «Senza ${esc(f.name.toLowerCase())}».` : 'Nessun progetto è in questo stato.', { ok: 'Elimina', danger: true })) { again(); return; }
+        if (!patchField(fid, x => { x.opts = x.opts.filter(y => y !== o); const m = { ...(x.colors || {}) }; delete m[o]; x.colors = m; })) return;
+        for (const p of ps) if ((p.d.f || {})[fid] === o) store.update(p.id, d => { d.f = { ...(d.f || {}), [fid]: '' }; });
+        if (hid.includes(o)) setHidden(fid, o, false);
+        if (F.ff[fid] === o) { const ff = { ...F.ff }; delete ff[fid]; F.ff = ff; }
+        toast(`«${o}» eliminato`);
+        again();
+      }
+    }
   });
 }
 
@@ -639,15 +854,22 @@ function propsHTML(p) {
     if (fd.type === 'scelta') {
       const opts = [...(fd.opts || [])];
       if (v && !opts.includes(v)) opts.push(v);
-      return `<select ${a}><option value="">—</option>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      return `<span class="pstsel" style="--st:${v ? optColor(fd, v) : 'transparent'}"><select ${a}><option value="">—</option>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`;
     }
     if (fd.type === 'data') return `<input type="date" ${a} value="${esc(v)}">`;
     if (fd.type === 'numero') return `<input type="number" step="any" inputmode="decimal" ${a} value="${esc(v)}" placeholder="—">`;
     if (fd.type === 'link') { const u = safeUrl(v); return `<input type="url" ${a} value="${esc(v)}" placeholder="https://…">${u ? `<a class="ib plink" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Apri il link" title="Apri">${ic('fwd', 'sm')}</a>` : ''}`; }
     return `<input type="text" ${a} value="${esc(v)}" placeholder="—" autocomplete="off">`;
   };
-  return `<div class="k">Tecnologia</div><div class="v"><input type="text" data-pv="tech" value="${esc(p.d.tech || '')}" placeholder="es. WordPress · PHP" aria-label="Tecnologia" autocomplete="off" ${off}></div>`
-    + fields().map(fd => `<div class="k" title="Campo condiviso da tutti i progetti">${esc(fd.name)}</div><div class="v">${input(fd)}</div>`).join('');
+  const rowOf = fd => `<div class="prw"><div class="k" title="Campo condiviso da tutti i progetti">${esc(fd.name)}</div><div class="v">${input(fd)}</div></div>`;
+  if (!fields().length) return '<p class="muted pgempty">Nessun campo. Aggiungilo dal menu ⋮ con «Nuovo campo…».</p>';
+  return fieldTree().map(({ f: fd, kids }) => {
+      if (!kids.length && fd.type !== 'gruppo') return rowOf(fd);
+      // Gruppo: riquadro con il titolo (e il valore, se il campo principale ne ha uno) e dentro i campi figli.
+      return `<div class="pgrp"><div class="pghead">${fd.type === 'gruppo' ? `<span class="pgt">${esc(fd.name)}</span>`
+        : `<span class="pgt">${esc(fd.name)}</span><div class="v">${input(fd)}</div>`}</div>
+        <div class="pgbox">${kids.length ? kids.map(rowOf).join('') : '<p class="muted pgempty">Nessun campo nel gruppo: rientra un campo in «Gestisci campi».</p>'}</div></div>`;
+    }).join('');
 }
 function notesHTML(ns) {
   if (!ns.length) return '<p class="muted pnempty">Ancora nessuna nota. Scrivi sopra la prima idea.</p>';
@@ -741,6 +963,7 @@ async function projectMenu(id) {
   const a = await choose('Progetto', [
     { label: 'Nuovo campo…', icon: 'plus', value: 'field', hint: 'Compare vuoto in tutti i progetti' },
     { label: 'Gestisci campi', icon: 'sliders', value: 'fields' },
+    ...(laneField() ? [{ label: `${laneField().name}: aggiungi, colori, nascondi…`, icon: 'eye', value: 'states' }] : []),
     { label: 'Colore', icon: 'circle', value: 'color' },
     { label: 'Duplica progetto', icon: 'copy', value: 'dup' },
     { sep: true },
@@ -750,6 +973,7 @@ async function projectMenu(id) {
   if (!store.canWrite()) { toast('Offline: sola lettura.'); return; }
   if (a === 'field') newField();
   else if (a === 'fields') manageFields();
+  else if (a === 'states') manageStates(laneField().id);
   else if (a === 'dup') duplicate(id);
   else if (a === 'del') removeProject(id);
   else if (a === 'color') {
