@@ -240,6 +240,7 @@ function buildScreens() {
     <section class="screen" id="nPage" data-pane="npage"></section>
     <section class="screen" id="nOver" data-pane="nover"></section>
     <section class="screen" id="tList" data-pane="tlist"></section>
+    <section class="screen" id="tBoard" data-pane="tboard"></section>
     <section class="screen" id="tDetail" data-pane="tdetail"></section>
     <section class="screen" id="aList" data-pane="alist"></section>
     <section class="screen" id="aDetail" data-pane="adetail"></section>
@@ -276,7 +277,7 @@ function saveFold(f) { try { localStorage.setItem(FOLD_KEY, JSON.stringify(f)); 
 function setFold(k, v) { const f = getFold(); f[k] = v; saveFold(f); }
 const RAIL = {
   notes: { tree: ['book', 'Mostra il taccuino'], list: ['page', 'Mostra l\'elenco'] },
-  tasks: { list: ['list', 'Mostra elenco delle attività'] },
+  tasks: { list: ['list', 'Mostra elenchi e tag'] },
   vault: { tree: ['folder', 'Mostra cartelle'], list: ['key', 'Mostra elenco dei secrets'] },
   access: { list: ['mail', 'Mostra elenco dei clienti'] },
 };
@@ -359,15 +360,19 @@ export function render() {
       setPane(panes.tree, 'has-nav pane-ntree'); ntree.renderTree(panes.tree); notes.renderPage(null);
     }
   } else if (R.view === 'tasks') {
+    // Elenchi a colonne: a sinistra quali mostrare e i tag, a destra le colonne; il dettaglio si apre di lato.
     notes.renderPage(null);
     if (desk) {
-      const x = columns('tasks', fold, [{ k: 'list', el: panes.tlist, cls: 'pane-list', w: 380, render: tasks.renderList }]);
-      if (R.task && store.get(R.task)) { mainPane(panes.tdetail, x); tasks.renderDetail(panes.tdetail, R.task); }
-      else { mainPane(panes.empty, x); emptyMsg('Nessuna attività aperta', 'Scegli un\'attività per vederne i dettagli qui accanto, o aggiungine una (Alt+T).', unfoldBtn); tasks.renderDetail(null); }
+      const x = columns('tasks', fold, [{ k: 'list', el: panes.tlist, cls: 'pane-list pane-tside', w: 272, render: tasks.renderSide }]);
+      mainPane(panes.tboard, x); panes.tboard.classList.add('pane-board'); tasks.renderBoard(panes.tboard);
+      const open = !!(R.task && store.get(R.task));
+      panes.tboard.classList.toggle('has-drawer', open);
+      if (open) { setPane(panes.tdetail, 'pane-drawer'); tasks.renderDetail(panes.tdetail, R.task); }
+      else tasks.renderDetail(null);
     } else if (R.task && store.get(R.task)) {
       setPane(panes.tdetail, 'full'); tasks.renderDetail(panes.tdetail, R.task); showNav = false;
     } else {
-      setPane(panes.tlist, 'has-nav'); tasks.renderList(panes.tlist); tasks.renderDetail(null);
+      setPane(panes.tboard, 'has-nav pane-board'); tasks.renderBoard(panes.tboard); tasks.renderDetail(null);
     }
   } else if (R.view === 'vault') {
     notes.renderPage(null); tasks.renderDetail(null);

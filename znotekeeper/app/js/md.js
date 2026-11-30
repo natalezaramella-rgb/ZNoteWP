@@ -140,3 +140,6 @@ export const firstDrawing = md => { const m = /\]\(znk:drawing\/([A-Za-z0-9_-]+)
 export const firstImage = md => { const m = /\]\(znk:img\/([A-Za-z0-9_-]+)\)/.exec(md || ''); return m ? m[1] : null; };
 export const refsIn = md => [...String(md || '').matchAll(/\(znk:(drawing|img|att)\/([A-Za-z0-9_-]+)\)/g)].map(m => ({ type: m[1], id: m[2] }));
 export const tagsIn = md => [...new Set([...String(md || '').matchAll(/(?:^|\s)\\?#([\p{L}\p{N}_-]{2,40})/gu)].map(m => m[1].toLowerCase()))];
+/** Tag di un'attività: quelli scelti a mano (d.tags) più gli #hashtag scritti nel titolo o nelle note. */
+export const taskTagsOf = d => [...new Set([...((d && d.tags) || []), ...tagsIn(((d && d.title) || '') + ' ' + ((d && d.notes) || ''))])];
+export const normTag = s => String(s || '').trim().replace(/^#+/, '').toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 40);

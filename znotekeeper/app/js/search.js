@@ -54,7 +54,7 @@ function results() {
       if (Q.where && Q.where.startsWith('s:')) continue;
       if (Q.draw && !(t.d.drawings || []).length && !hasDrawing(t.d.notes)) continue;
       const body = mdText(t.d.notes);
-      const hay = norm((t.d.title || '') + ' ' + body);
+      const hay = norm((t.d.title || '') + ' ' + body + ' ' + (t.d.tags || []).map(x => '#' + x).join(' '));
       if (terms.length && !match(hay)) continue;
       tasks.push({ t, l, body });
     }

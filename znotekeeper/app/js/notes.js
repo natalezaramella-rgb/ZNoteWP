@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { S } from './store.js';
 import { app } from './ctx.js';
 import { Editor, toolbarHTML, hydrate } from './editor.js';
-import { mdText, mdToHtml, firstDrawing, firstImage, tagsIn } from './md.js';
+import { mdText, mdToHtml, firstDrawing, firstImage, tagsIn, taskTagsOf } from './md.js';
 import { openDrawEditor, emptyDrawing, drawingToBlobURL } from './draw.js';
 import { api } from './api.js';
 import { uuid } from './crypto.js';
@@ -21,7 +21,7 @@ export { sectionOf, groupOf, pathOf, notebooks, nbOf } from './struct.js';
 export function allTags() {
   const m = new Map();
   for (const p of store.all('page')) for (const t of tagsIn(p.d.md)) m.set(t, (m.get(t) || 0) + 1);
-  for (const t of store.all('task')) for (const x of tagsIn((t.d.title || '') + ' ' + (t.d.notes || ''))) m.set(x, (m.get(x) || 0) + 1);
+  for (const t of store.all('task')) for (const x of taskTagsOf(t.d)) m.set(x, (m.get(x) || 0) + 1);
   return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'it'));
 }
 export function colorPicker(cur) {
@@ -88,7 +88,7 @@ export function renderList(el) {
     body = pages.length ? pages.map(p => pageRow(p, 0, { path: true })).join('') : `<div class="empty"><b>Niente qui</b>${cur === 'v:fav' ? 'Tocca la stella in una pagina per aggiungerla ai preferiti.' : cur === 'v:recent' ? 'Le pagine che apri compaiono qui.' : ''}</div>`;
     if (String(cur).startsWith('tag:')) {
       const t = cur.slice(4);
-      const ts = store.all('task').filter(x => tagsIn((x.d.title || '') + ' ' + (x.d.notes || '')).includes(t));
+      const ts = store.all('task').filter(x => taskTagsOf(x.d).includes(t));
       if (ts.length) body += `<div class="rhead">Attività</div>` + ts.map(x => `<div class="page-row" data-a="open-task" data-id="${x.id}"><div class="pg"><div class="pt">${ic('tasks', 'sm')}${esc(title(x))}</div></div></div>`).join('');
     }
   } else if (cur === 'v:trash') {

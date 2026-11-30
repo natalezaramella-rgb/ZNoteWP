@@ -618,3 +618,102 @@ body.nt-dragging,body.nt-dragging *{cursor:grabbing!important}
 .app:not(.desk) .nt-row:hover{background:transparent}
 .app:not(.desk) .nt-row[aria-selected="true"]{background:var(--accent-soft)}
 .app:not(.desk) .nt-tree{padding-bottom:110px}
+
+/* ---------- Attività a colonne (1.9.0) ---------- */
+.tside{padding:4px 10px 24px;display:flex;flex-direction:column;gap:2px}
+.tcreate{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;height:50px;padding:0 22px 0 16px;margin:4px 0 14px 2px;border-radius:16px;background:var(--surface);border:1px solid var(--line);font-weight:700;box-shadow:0 6px 16px -10px rgba(0,0,0,.35)}
+.tcreate .i{color:var(--accent)}
+.tnav{display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:8px 12px;border-radius:999px;font-weight:600;font-size:14.5px;text-align:left}
+.tnav .i{color:var(--muted)}
+.tnav:hover{background:var(--surface-2)}
+.tnav[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}
+.tnav[aria-current="true"] .i{color:var(--accent)}
+.tnav .cnt,.tlrow .cnt{margin-left:auto;color:var(--muted);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.tnav.add{color:var(--accent);margin-top:4px}
+.tnav.add .i{color:var(--accent)}
+.tsec{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:16px 12px 6px}
+.tlrow{display:flex;align-items:center;gap:12px;min-height:40px;padding:4px 12px;border-radius:10px;cursor:pointer;font-size:14.5px}
+.tlrow:hover{background:var(--surface-2)}
+.tlrow input{width:18px;height:18px;accent-color:var(--accent);flex:none;margin:0}
+.tlrow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ttags{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px}
+.ttags .chip{font-size:12.5px;padding:4px 9px}
+.chip.tag .n{opacity:.7;font-weight:500;margin-left:2px}
+.chip.tag.on,.chip.on{background:var(--accent);color:var(--accent-ink)}
+button.chip.tag:hover{filter:brightness(.96)}
+.side-sheet .tside{padding:0 0 8px}
+.side-sheet .tcreate{display:none}
+
+.pane-board{background:var(--surface-2)}
+.tfilter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px 6px;flex:none}
+.tfind{display:flex;align-items:center;gap:8px;flex:1 1 280px;max-width:460px;min-height:42px;padding:0 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+.tfind:focus-within{border-color:var(--accent)}
+.tfind input{flex:1;min-width:0;border:0;background:transparent;outline:none;color:var(--ink);font-size:14.5px;min-height:38px}
+.tactive{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.tactive .chip{font-size:13px;padding:5px 10px}
+.tactive .linkbtn{min-height:30px;padding:0;font-size:13px}
+.app:not(.desk) .pane-board:not(.find-open) .tfilter{display:none}
+.app:not(.desk) .tfilter{padding:4px 12px 6px}
+.lanechips{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none;flex:none}
+.lanechips::-webkit-scrollbar{display:none}
+
+.board{flex:1;min-height:0;display:flex;align-items:flex-start;gap:14px;overflow-x:auto;overflow-y:hidden;padding:8px 18px 18px;scroll-padding:0 18px}
+.lane{flex:none;width:340px;max-height:100%;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:18px;position:relative}
+.lane-h{display:flex;align-items:center;gap:6px;padding:10px 6px 2px 4px;min-height:52px;flex:none}
+.lane-h h3{flex:1;min-width:0;margin:0;font-family:var(--f-display);font-size:18px;font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lane-h .cnt{color:var(--muted);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.lane-grab{width:26px}
+.app.desk .lane-h{cursor:grab}
+.app.desk .lane-h .handle{opacity:0}
+.app.desk .lane-h:hover .handle{opacity:.55}
+.lane-add{padding:0 12px 4px 14px;flex:none}
+.lane-add .linkbtn{font-size:14.5px}
+.lane-addrow{display:flex;align-items:center;gap:8px;padding:4px 0}
+.lane-addrow .check{width:28px;height:28px;display:grid;place-items:center}
+.lane-addrow .check span{width:20px;height:20px;border-radius:50%;border:2px solid var(--muted)}
+.lane-in{flex:1;min-width:0;border:0;border-bottom:2px solid var(--accent);background:transparent;outline:none;padding:8px 2px;font-weight:600;font-size:15px;color:var(--ink)}
+.lane .sortbar{padding:0 14px 6px;gap:6px}
+.lane .sortbar .i{width:14px;height:14px}
+.lane-body{flex:1;min-height:40px;overflow-y:auto;overscroll-behavior:contain;padding:0 4px 8px;border-radius:0 0 18px 18px;scrollbar-width:none}
+.lane-body::-webkit-scrollbar{display:none}
+.lane-body .task{background:transparent;border-bottom:0;border-radius:12px;touch-action:manipulation}
+.lane-body .task:hover{background:var(--surface-2)}
+.lane-body .task.sel{background:var(--accent-soft)}
+.lane-body .task.sub{margin-left:18px}
+.lane-body .donehead{padding:12px 12px;min-height:44px}
+.lane-empty{padding:16px 14px;color:var(--muted);font-size:13.5px}
+.lane-new{flex:none;display:flex;align-items:center;gap:8px;height:52px;padding:0 18px;border-radius:16px;border:1px dashed var(--line);color:var(--accent);font-weight:700;background:transparent}
+.app.desk .lane-body .task .handle{opacity:0}
+.app.desk .lane-body .task:hover .handle{opacity:.55}
+.app.desk .lane-body .task.can-drag .body{cursor:grab}
+.app.desk .lane-body .task.can-drag .body:active{cursor:grabbing}
+/* trascinamento */
+.drag-ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;opacity:.96;box-shadow:0 18px 40px -12px rgba(0,0,0,.45);border-radius:14px;background:var(--surface)!important;overflow:hidden;rotate:1.2deg}
+.drag-src{opacity:.3}
+.dragging-on,.dragging-on *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.dragging-on .board{scroll-snap-type:none!important}
+.lane.drop-lane{border-color:var(--accent)}
+.lane-body .task.drop-before{box-shadow:inset 0 3px 0 var(--accent)}
+.lane-body.drop-end::after{content:"";display:block;height:3px;margin:4px 8px;border-radius:2px;background:var(--accent)}
+.lane.lane-before::before,.lane.lane-after::after{content:"";position:absolute;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--accent)}
+.lane.lane-before::before{left:-10px}
+.lane.lane-after::after{right:-10px}
+/* tag nel dettaglio */
+.tagedit{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tagedit #dTagChips{display:contents}
+.tagedit .chip{font-size:13px;padding:4px 4px 4px 9px}
+.tagedit .chip button{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:inherit}
+.tagedit .chip button:hover{background:rgba(0,0,0,.08)}
+.tagedit .chip button .i{width:12px;height:12px}
+.tagedit input{flex:1 1 140px;min-width:120px;border:0;border-bottom:1px dashed var(--line);background:transparent;outline:none;padding:8px 2px;color:var(--ink)}
+.tagedit input:focus{border-bottom-color:var(--accent)}
+/* PC: dettaglio come pannello laterale sopra le colonne */
+@media (min-width:900px){
+  .app.desk .screen.pane-drawer{left:auto;right:0;width:min(480px,48vw);z-index:4;border-left:1px solid var(--line);box-shadow:-18px 0 40px -24px rgba(0,0,0,.4)}
+  .app.desk .pane-tside{background:var(--surface-2)}
+  .app.desk .pane-board.has-drawer .board{padding-right:calc(min(480px,48vw) + 18px)}
+}
+/* Telefono: una colonna alla volta, si scorre di lato e la colonna si aggancia */
+.app:not(.desk) .board{gap:10px;padding:2px 12px 12px;scroll-snap-type:x mandatory;scroll-padding:0 12px;overscroll-behavior-x:contain}
+.app:not(.desk) .lane{width:calc(100vw - 40px);max-width:460px;scroll-snap-align:start;height:100%;border-radius:16px}
+.app:not(.desk) .lane-body{padding-bottom:70px}

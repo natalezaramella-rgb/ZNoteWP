@@ -1,11 +1,11 @@
-// Attività: liste, speciali, scadenze, ripetizioni, sotto-attività, riordino, dettaglio.
+// Attività: elenchi a colonne, tag, speciali, scadenze, ripetizioni, sotto-attività, trascinamento, dettaglio.
 import { ic } from './icons.js';
-import { $, $$, esc, debounce, sheet, closeOverlay, confirmDialog, promptDialog, choose, toast, autosize, fmtDay, fmtWhen, dayDiff, parseDay, isoDay, pad } from './ui.js';
+import { $, $$, esc, debounce, sheet, closeOverlay, isOverlayOpen, confirmDialog, promptDialog, choose, toast, autosize, fmtDay, fmtWhen, dayDiff, parseDay, isoDay, pad } from './ui.js';
 import * as store from './store.js';
 import { S } from './store.js';
 import { app } from './ctx.js';
 import { Editor, toolbarHTML } from './editor.js';
-import { mdText, tagsIn } from './md.js';
+import { mdText, taskTagsOf, normTag } from './md.js';
 import { pickDate } from './datepicker.js';
 import { drawFor, mailCard, openRef } from './notes.js';
 import { drawingToBlobURL } from './draw.js';
@@ -20,8 +20,7 @@ const subs = id => store.children(id, 'task');
 
 function currentList() {
   const R = app.R;
-  if (R.list === 'starred') return 'starred';
-  let l = R.list && store.get(R.list);
+  let l = R.list && R.list !== 'starred' && store.get(R.list);
   if (!l || !store.alive(l)) l = lists()[0];
   R.list = l ? l.id : null;
   return R.list;
@@ -52,7 +51,37 @@ function nextDate(date, rep) {
   return isoDay(d);
 }
 
-// ---------- elenco ----------
+// ---------- tag e filtro ----------
+// Filtro della schermata a colonne: vale per tutti gli elenchi, anche quelli nascosti.
+const F = { tag: null, star: false, q: '' };
+const norm = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const filtering = () => !!(F.tag || F.star || F.q.trim());
+function ownMatch(t) {
+  if (F.star && !t.d.star) return false;
+  const tags = taskTagsOf(t.d);
+  if (F.tag && !tags.includes(F.tag)) return false;
+  const terms = norm(F.q).split(/\s+/).filter(Boolean);
+  if (terms.length) {
+    const hay = norm((t.d.title || '') + ' ' + mdText(t.d.notes || '') + ' ' + tags.map(x => '#' + x).join(' '));
+    if (!terms.every(x => hay.includes(x))) return false;
+  }
+  return true;
+}
+const matches = t => !filtering() || ownMatch(t) || subs(t.id).some(ownMatch);
+/** Tag delle attività ancora da fare, con quante ne hanno ciascuno. */
+export function taskTagCounts({ all = false } = {}) {
+  const m = new Map();
+  for (const t of store.all('task')) {
+    if (!all && t.completed) continue;
+    const l = listOf(t);
+    if (!l || !store.alive(l)) continue;
+    for (const x of taskTagsOf(t.d)) m.set(x, (m.get(x) || 0) + 1);
+  }
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'it'));
+}
+function setFilter(patch) { Object.assign(F, patch); app.render(); }
+
+// ---------- riga attività ----------
 function taskRow(t, opts = {}) {
   const d = t.d;
   const kids = subs(t.id);
@@ -65,174 +94,407 @@ function taskRow(t, opts = {}) {
     d.page ? `<span class="chip">${ic('page')}pagina</span>` : '',
     d.mail ? `<span class="chip mail">${ic('mail')}da email</span>` : '',
     (d.drawings || []).length ? `<span class="chip">${ic('sketch')}${d.drawings.length}</span>` : '',
-    opts.showList && listOf(t) ? `<span class="chip list" style="padding:2px 7px;font-size:12px">${esc(title(listOf(t)))}</span>` : '',
-    ...tagsIn(d.title + ' ' + (d.notes || '')).slice(0, 2).map(x => `<span class="chip tag">#${esc(x)}</span>`),
+    ...taskTagsOf(d).slice(0, 4).map(x => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" title="Mostra tutte le attività con #${esc(x)}">#${esc(x)}</button>`),
   ].join('');
   const sel = app.desk && t.id === app.R.task;
-  return `<div class="task ${sub ? 'sub' : ''} ${t.completed ? 'done' : ''} ${sel ? 'sel' : ''}" data-id="${t.id}">
-    ${opts.drag ? `<span class="handle" data-a="drag" aria-label="Trascina per riordinare">${ic('drag')}</span>` : '<span></span>'}
+  return `<div class="task ${sub ? 'sub' : ''} ${t.completed ? 'done' : ''} ${sel ? 'sel' : ''} ${opts.drag ? 'can-drag' : ''}" data-id="${t.id}">
+    ${opts.drag ? `<span class="handle" data-a="drag" aria-label="Trascina per spostare">${ic('drag')}</span>` : '<span></span>'}
     <button class="check needs-net" data-a="check" aria-label="${t.completed ? 'Segna da fare' : 'Completa'}"><span>${ic('check')}</span></button>
     <div class="body" data-a="open"><div class="t">${esc(title(t))}</div>${d.notes ? `<div class="n">${esc(mdText(d.notes).slice(0, 120))}</div>` : ''}${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     <button class="star needs-net ${d.star ? 'on' : ''}" data-a="star" aria-label="Speciale">${ic('star')}</button>
   </div>`;
 }
 
-let showDone = false;
-let tabsPos = { x: 0, y: 0 };
-export function renderList(el) {
-  const cur = currentList();
-  const st = store.settings();
+// ---------- colonna di sinistra: elenchi da mostrare, speciali, tag ----------
+const hiddenSet = () => new Set(store.settings().hiddenLists || []);
+const openCount = id => store.children(id, 'task').filter(t => !t.completed).length;
+function sideHTML() {
   const ls = lists();
-  const starred = cur === 'starred';
-  const l = !starred && cur && store.get(cur);
-  const mode = l ? ((st.sortTasks || {})[l.id] || 'manual') : 'date';
-  let top, done;
-  if (starred) {
-    const all = store.all('task').filter(t => t.d.star && !isSub(t) && listOf(t) && store.alive(listOf(t)));
-    top = all.filter(t => !t.completed); done = all.filter(t => t.completed);
-  } else if (l) {
-    const all = store.children(l.id, 'task');
-    top = all.filter(t => !t.completed); done = all.filter(t => t.completed);
-  } else { top = []; done = []; }
-  if (mode === 'date' || starred) top.sort((a, b) => ((a.d.due && a.d.due.date) || '9999').localeCompare((b.d.due && b.d.due.date) || '9999') || ((a.d.due && a.d.due.time) || '').localeCompare((b.d.due && b.d.due.time) || '') || a.sort - b.sort);
-  done.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
-  const drag = mode === 'manual' && !starred && !S.offline;
-  const rowWithSubs = t => taskRow(t, { drag, showList: starred }) + subs(t.id).map(s => taskRow(s, { drag: false })).join('');
-  el.innerHTML = `
-    <div class="topbar">
-      <div class="grow" style="padding-left:10px"><div class="apptitle">Attività</div></div>
-      <button class="ib" data-a="search" data-only="phone" aria-label="Cerca">${ic('search')}</button>
-      <button class="ib needs-net" data-a="list-menu" aria-label="Azioni lista" ${l ? '' : 'disabled'}>${ic('more')}</button>
-      <button class="ib" data-a="lock" data-only="phone" aria-label="Blocca">${ic('lock')}</button>
-      <button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi elenco" title="Nascondi elenco (Ctrl+\\)">${ic('panel')}</button>
-    </div>
-    <div class="tabs" role="tablist" aria-label="Liste">
-      <button class="tab" role="tab" data-a="pick" data-id="starred" aria-selected="${starred}">${ic('star', 'sm')}Speciali</button>
-      ${ls.map(x => { const n = store.children(x.id, 'task').filter(t => !t.completed).length; return `<button class="tab" role="tab" data-a="pick" data-id="${x.id}" data-droplist="${x.id}" aria-selected="${x.id === cur}">${esc(title(x))}${n ? ` <span class="muted" style="font-weight:500">${n}</span>` : ''}</button>`; }).join('')}
-      <button class="tab needs-net" data-a="new-list" aria-label="Nuova lista">${ic('plus', 'sm')}Lista</button>
-    </div>
-    ${mode === 'date' && !starred ? '<div class="sortbar">Ordinate per data di scadenza</div>' : ''}
-    <div class="scroll" id="taskScroll">
-      ${top.length ? top.map(rowWithSubs).join('') : `<div class="empty"><b>${starred ? 'Nessuna attività speciale' : 'Tutto fatto'}</b>${starred ? 'Tocca la stella di un\'attività per vederla qui.' : 'Aggiungi un\'attività con il pulsante qui sotto.'}</div>`}
-      ${done.length ? `<button class="donehead" data-a="toggle-done" aria-expanded="${showDone}">Completate (${done.length})${ic('chev')}</button>${showDone ? done.map(t => taskRow(t, { showList: starred })).join('') : ''}` : ''}
-      <div style="height:90px"></div>
-    </div>
-    <button class="fab needs-net" data-a="add">${ic('plus')}Attività</button>`;
-  const tabs = el.querySelector('.tabs');
-  if (tabs) {
-    tabs.scrollLeft = tabsPos.x; tabs.scrollTop = tabsPos.y;
-    const on = tabs.querySelector('.tab[aria-selected="true"]');
-    if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    tabs.addEventListener('scroll', () => { tabsPos = { x: tabs.scrollLeft, y: tabs.scrollTop }; }, { passive: true });
-    tabs.addEventListener('wheel', e => {
-      if (tabs.scrollWidth > tabs.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tabs.scrollLeft += e.deltaY; e.preventDefault(); }
-    }, { passive: false });
+  const hid = hiddenSet();
+  const nStar = store.all('task').filter(t => t.d.star && !t.completed && listOf(t) && store.alive(listOf(t))).length;
+  const tags = taskTagCounts();
+  return `<div class="tside">
+    <button class="tcreate needs-net" data-a="add">${ic('plus')}Crea</button>
+    <button class="tnav" data-a="all" aria-current="${!filtering()}">${ic('tasks')}Tutte le attività</button>
+    <button class="tnav" data-a="f-star" aria-current="${F.star}">${ic('star')}Speciali${nStar ? `<span class="cnt">${nStar}</span>` : ''}</button>
+    <div class="tsec">Elenchi</div>
+    ${ls.map(l => `<label class="tlrow" data-id="${l.id}"><input type="checkbox" data-vis="${l.id}" ${hid.has(l.id) ? '' : 'checked'} aria-label="Mostra «${esc(title(l))}»"><span class="nm">${esc(title(l))}</span><span class="cnt">${openCount(l.id) || ''}</span></label>`).join('')}
+    ${ls.length ? '' : '<p class="muted" style="padding:4px 12px;font-size:13px">Ancora nessun elenco.</p>'}
+    <button class="tnav add needs-net" data-a="new-list">${ic('plus')}Crea nuovo elenco</button>
+    <div class="tsec">Tag</div>
+    <div class="ttags">${tags.length ? tags.map(([x, n]) => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" aria-pressed="${x === F.tag}">#${esc(x)} <span class="n">${n}</span></button>`).join('') : '<p class="muted" style="font-size:13px;margin:0">Aggiungi un tag a un\'attività (nel dettaglio, oppure scrivendo #parola nel titolo) per ritrovarla qui da qualsiasi elenco.</p>'}</div>
+  </div>`;
+}
+async function sideAction(b) {
+  switch (b.dataset.a) {
+    case 'add': quickAdd(); return true;
+    case 'all': setFilter({ tag: null, star: false, q: '' }); return true;
+    case 'f-star': setFilter({ star: !F.star }); return true;
+    case 'new-list': newList(); return true;
+    case 'tag': setFilter({ tag: F.tag === b.dataset.tag ? null : b.dataset.tag }); return true;
   }
-  if (!el._bound) bindList(el);
+  return false;
+}
+function setVisible(id, on) {
+  if (!store.canWrite()) return;
+  store.update('settings', d => {
+    const s = new Set(d.hiddenLists || []);
+    if (on) s.delete(id); else s.add(id);
+    d.hiddenLists = [...s].filter(x => store.get(x));
+  });
+  if (on) laneFocus = id;
+}
+export function renderSide(el) {
+  const sc = el._scroll ? el._scroll.scrollTop : 0;
+  el.innerHTML = `<div class="topbar">
+      <div class="grow" style="padding-left:10px"><div class="apptitle">Attività</div></div>
+      <button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi elenchi" title="Nascondi elenchi (Ctrl+\\)">${ic('panel')}</button>
+    </div><div class="scroll">${sideHTML()}</div>`;
+  el._scroll = $('.scroll', el);
+  el._scroll.scrollTop = sc;
+  if (el._bound) return;
+  el._bound = true;
+  el.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) sideAction(b); });
+  el.addEventListener('change', e => { const c = e.target.closest('[data-vis]'); if (c) setVisible(c.dataset.vis, c.checked); });
+}
+function listsSheet() {
+  const el = sheet(`<h3>Elenchi e tag</h3><div class="side-sheet">${sideHTML()}</div>`, { label: 'Elenchi e tag' });
+  el.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && b.dataset.a !== 'new-list' && b.dataset.a !== 'add') closeOverlay(); if (b) sideAction(b); });
+  el.addEventListener('change', e => { const c = e.target.closest('[data-vis]'); if (c) setVisible(c.dataset.vis, c.checked); });
 }
 
-function bindList(el) {
-  el._bound = true;
+// ---------- schermata a colonne ----------
+let D = null;              // trascinamento in corso
+let pendingRender = false; // aggiornamenti arrivati durante il trascinamento
+let addOpen = null;        // colonna con il campo «Aggiungi» aperto
+let addJustOpened = false;
+let laneFocus = null;      // colonna da portare in vista al prossimo disegno
+const doneOpen = new Set();
+let findOpen = false;
+
+// Ogni colonna ha il suo ordinamento (salvato, cifrato, nelle impostazioni).
+const byDue = (a, b) => ((a.d.due && a.d.due.date) || '9999').localeCompare((b.d.due && b.d.due.date) || '9999') || ((a.d.due && a.d.due.time) || '').localeCompare((b.d.due && b.d.due.time) || '');
+const SORTS = {
+  manual: { label: 'Ordine personale', bar: '' },
+  date: { label: 'Data di scadenza', bar: 'Ordinate per data di scadenza', fn: byDue },
+  created: { label: 'Data di creazione', bar: 'Le più recenti in alto', fn: (a, b) => (b.created_at || '').localeCompare(a.created_at || '') },
+  starred: { label: 'Aggiunte di recente a Speciali', bar: 'Prima le speciali, le più recenti in alto', fn: (a, b) => (+!!b.d.star - +!!a.d.star) || ((b.d.starredAt || 0) - (a.d.starredAt || 0)) },
+  title: { label: 'Titolo', bar: 'In ordine alfabetico', fn: (a, b) => title(a).localeCompare(title(b), 'it', { sensitivity: 'base', numeric: true }) },
+};
+const laneMode = (st, id) => { const m = (st.sortTasks || {})[id]; return SORTS[m] ? m : 'manual'; };
+
+function laneData(l, nofilter = false) {
+  const st = store.settings();
+  const mode = laneMode(st, l.id);
+  const all = store.children(l.id, 'task').filter(t => nofilter || matches(t));
+  const top = all.filter(t => !t.completed);
+  const done = all.filter(t => t.completed);
+  if (SORTS[mode] && SORTS[mode].fn) top.sort((a, b) => SORTS[mode].fn(a, b) || a.sort - b.sort);
+  done.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+  return { mode, top, done };
+}
+function laneHTML(l, hidden) {
+  const { mode, top, done } = laneData(l);
+  const drag = !S.offline;
+  const rowWithSubs = t => taskRow(t, { drag }) + subs(t.id).map(s => taskRow(s)).join('');
+  const open = doneOpen.has(l.id);
+  return `<section class="lane" data-lane="${l.id}" aria-label="${esc(title(l))}">
+    <header class="lane-h">
+      <span class="handle lane-grab" data-a="lane-drag" aria-label="Trascina per spostare l'elenco" title="Trascina per spostare l'elenco">${ic('drag')}</span>
+      <h3>${esc(title(l))}</h3>
+      ${hidden ? '<span class="chip" title="Elenco nascosto: compare perché corrisponde al filtro">nascosto</span>' : ''}
+      <span class="cnt">${top.length || ''}</span>
+      <button class="ib needs-net" data-a="list-menu" data-id="${l.id}" aria-label="Azioni elenco">${ic('more')}</button>
+    </header>
+    <div class="lane-add needs-net">${addOpen === l.id
+      ? `<div class="lane-addrow"><span class="check"><span></span></span><input class="lane-in" data-lane-in="${l.id}" placeholder="Titolo" aria-label="Nuova attività in ${esc(title(l))}" enterkeyhint="done" autocomplete="off"></div>`
+      : `<button class="linkbtn" data-a="lane-add" data-id="${l.id}">${ic('plus', 'sm')}Aggiungi un'attività</button>`}</div>
+    ${SORTS[mode].bar ? `<div class="sortbar">${ic('sliders', 'sm')}${SORTS[mode].bar}</div>` : ''}
+    <div class="lane-body" data-lanebody="${l.id}">
+      ${top.length ? top.map(rowWithSubs).join('') : `<div class="lane-empty">${filtering() ? 'Nessuna attività da fare corrisponde.' : 'Nessuna attività da fare.'}</div>`}
+      ${done.length ? `<button class="donehead" data-a="toggle-done" data-id="${l.id}" aria-expanded="${open}">Completate (${done.length})${ic('chev')}</button>${open ? done.map(t => taskRow(t)).join('') : ''}` : ''}
+    </div>
+  </section>`;
+}
+
+export function renderBoard(el) {
+  if (D && D.started) { pendingRender = true; el.classList.add('dragging-on'); return; }
+  if (!el._shell) {
+    el._shell = true;
+    el.innerHTML = `
+      <div class="topbar" data-only="phone">
+        <div class="grow" style="padding-left:10px"><div class="apptitle">Attività</div></div>
+        <button class="ib" data-a="find" aria-label="Filtra per testo o tag">${ic('search')}</button>
+        <button class="ib" data-a="lists" aria-label="Elenchi e tag">${ic('list')}</button>
+        <button class="ib" data-a="lock" aria-label="Blocca">${ic('lock')}</button>
+      </div>
+      <div class="tfilter">
+        <label class="tfind">${ic('search', 'sm')}<input id="tFind" type="search" placeholder="Filtra per testo o #tag in tutti gli elenchi" aria-label="Filtra attività" autocomplete="off"></label>
+        <div class="tactive"></div>
+      </div>
+      <div class="lanechips" data-only="phone"></div>
+      <div class="board"></div>
+      <button class="fab needs-net" data-a="add" data-only="phone">${ic('plus')}Attività</button>`;
+    bindBoard(el);
+  }
+  const board = $('.board', el);
+  // Conserva scorrimenti e campo in scrittura: lo schermo si ridisegna a ogni modifica.
+  const keepX = board.scrollLeft;
+  const keepY = {};
+  $$('.lane-body', board).forEach(b => { keepY[b.dataset.lanebody] = b.scrollTop; });
+  const ae = document.activeElement;
+  const typing = ae && ae.dataset && ae.dataset.laneIn ? { id: ae.dataset.laneIn, v: ae.value } : null;
+
+  const hid = hiddenSet();
+  const f = filtering();
+  const ls = lists();
+  const lanes = f ? ls.filter(l => { const { top, done } = laneData(l); return top.length || done.length; }) : ls.filter(l => !hid.has(l.id));
+  el.classList.toggle('find-open', findOpen || f);
+  const fi = $('#tFind', el);
+  if (document.activeElement !== fi && fi.value !== F.q) fi.value = F.q;
+  const n = f ? lanes.reduce((s, l) => s + laneData(l).top.length, 0) : 0;
+  $('.tactive', el).innerHTML = (F.star ? `<button class="chip on" data-a="f-star">${ic('star')}Speciali ${ic('close')}</button>` : '')
+    + (F.tag ? `<button class="chip tag on" data-a="tag" data-tag="${esc(F.tag)}">#${esc(F.tag)} ${ic('close')}</button>` : '')
+    + (f ? `<span class="muted">${n} da fare in ${lanes.length} ${lanes.length === 1 ? 'elenco' : 'elenchi'}</span><button class="linkbtn" data-a="all">Togli filtro</button>` : '');
+  $('.lanechips', el).innerHTML = lanes.map(l => `<button class="tab" data-a="lane-jump" data-id="${l.id}">${esc(title(l))}</button>`).join('')
+    + `<button class="tab needs-net" data-a="new-list" aria-label="Nuovo elenco">${ic('plus', 'sm')}Elenco</button>`;
+
+  if (!ls.length) board.innerHTML = `<div class="empty" style="margin:auto"><b>Nessun elenco</b>Crea il primo elenco per cominciare.<br><br><button class="btn primary needs-net" data-a="new-list">${ic('plus', 'sm')}Nuovo elenco</button></div>`;
+  else if (!lanes.length) board.innerHTML = `<div class="empty" style="margin:auto">${f ? '<b>Nessuna attività corrisponde</b>Prova un altro tag o un\'altra parola.' : '<b>Tutti gli elenchi sono nascosti</b>Spunta un elenco a sinistra per vederlo qui.'}</div>`;
+  else board.innerHTML = lanes.map(l => laneHTML(l, hid.has(l.id))).join('') + (app.desk && !f ? `<button class="lane-new needs-net" data-a="new-list">${ic('plus')}Nuovo elenco</button>` : '');
+
+  board.scrollLeft = keepX;
+  $$('.lane-body', board).forEach(b => { if (keepY[b.dataset.lanebody]) b.scrollTop = keepY[b.dataset.lanebody]; });
+  const inp = addOpen && $(`[data-lane-in="${addOpen}"]`, board);
+  if (inp && ((typing && typing.id === addOpen) || addJustOpened)) { if (typing) inp.value = typing.v; inp.focus({ preventScroll: true }); }
+  addJustOpened = false;
+  if (laneFocus) {
+    const ln = $(`[data-lane="${laneFocus}"]`, board);
+    laneFocus = null;
+    if (ln) ln.scrollIntoView({ block: 'nearest', inline: app.desk ? 'nearest' : 'start' });
+  }
+  const sel = app.desk && app.R.task && $(`.task[data-id="${app.R.task}"]`, board);
+  if (sel && el._lastSel !== app.R.task) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  el._lastSel = app.R.task;
+  markLaneChip(el);
+}
+
+function laneAtView(el) {
+  const board = $('.board', el);
+  const lanes = $$('.lane', board);
+  if (!lanes.length) return null;
+  const x = board.getBoundingClientRect().left + 20;
+  let best = lanes[0], bd = Infinity;
+  for (const ln of lanes) { const dd = Math.abs(ln.getBoundingClientRect().left - x); if (dd < bd) { bd = dd; best = ln; } }
+  return best.dataset.lane;
+}
+function markLaneChip(el) {
+  if (app.desk) return;
+  const cur = laneAtView(el);
+  $$('.lanechips .tab', el).forEach(b => b.setAttribute('aria-selected', String(b.dataset.id === cur)));
+  const on = $('.lanechips .tab[aria-selected="true"]', el);
+  if (on) { const c = $('.lanechips', el); const r = on.getBoundingClientRect(), rc = c.getBoundingClientRect(); if (r.left < rc.left || r.right > rc.right) c.scrollLeft += r.left - rc.left - 16; }
+}
+
+function addInLane(listId, value) {
+  const t = value.trim();
+  if (!t || !store.canWrite()) return;
+  const tags = F.tag ? [F.tag] : [];
+  store.create('task', listId, { title: t, notes: '', star: F.star, starredAt: F.star ? Date.now() : null, due: null, repeat: { every: 'none' }, tags }, { first: true, plain: plainDue(null) });
+}
+
+function bindBoard(el) {
   el.addEventListener('click', async e => {
+    if (el._swallow) { el._swallow = false; e.preventDefault(); e.stopPropagation(); return; }
     const b = e.target.closest('[data-a]');
     if (!b) return;
     const row = b.closest('.task');
+    const lane = b.closest('.lane');
     const id = row ? row.dataset.id : b.dataset.id;
+    // Il pulsante «Attività» del telefono aggiunge nella colonna in vista.
+    if (b.classList.contains('fab')) { quickAdd(null, laneAtView(el)); return; }
+    if (await sideAction(b)) return;
     switch (b.dataset.a) {
-      case 'pick': app.go({ list: id, task: null }); break;
-      case 'open': app.go({ view: 'tasks', task: id }); break;
+      case 'open': app.go({ view: 'tasks', task: id, list: lane ? lane.dataset.lane : app.R.list }); break;
       case 'check': toggle(id); break;
-      case 'star': if (store.canWrite()) store.update(id, d => { d.star = !d.star; }); break;
-      case 'toggle-done': showDone = !showDone; app.render(); break;
-      case 'add': quickAdd(); break;
-      case 'new-list': newList(); break;
-      case 'list-menu': listMenu(app.R.list); break;
-      case 'search': app.go({ view: 'search' }); break;
+      case 'star': if (store.canWrite()) store.update(id, d => { d.star = !d.star; d.starredAt = d.star ? Date.now() : null; }); break;
+      case 'toggle-done': if (doneOpen.has(id)) doneOpen.delete(id); else doneOpen.add(id); app.render(); break;
+      case 'lane-add': addOpen = id; addJustOpened = true; app.render(); break;
+      case 'list-menu': listMenu(id); break;
+      case 'lane-jump': { const ln = $(`[data-lane="${id}"]`, el); if (ln) ln.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }); break; }
+      case 'find': findOpen = !findOpen; el.classList.toggle('find-open', findOpen || filtering()); if (findOpen) $('#tFind', el).focus(); break;
+      case 'lists': listsSheet(); break;
       case 'lock': app.lock(); break;
     }
   });
+  const fi = $('#tFind', el);
+  const apply = debounce(() => { F.q = fi.value; app.render(); }, 150);
+  fi.addEventListener('input', apply);
+  fi.addEventListener('keydown', e => { if (e.key === 'Escape' && fi.value) { e.stopPropagation(); fi.value = ''; F.q = ''; app.render(); } });
+  el.addEventListener('keydown', e => {
+    const inp = e.target.closest('[data-lane-in]');
+    if (!inp) return;
+    if (e.key === 'Enter') { e.preventDefault(); addInLane(inp.dataset.laneIn, inp.value); inp.value = ''; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); addOpen = null; app.render(); }
+  });
+  el.addEventListener('focusout', e => {
+    const inp = e.target.closest && e.target.closest('[data-lane-in]');
+    if (!inp) return;
+    setTimeout(() => {
+      if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.laneIn) return;
+      if (inp.value.trim()) addInLane(inp.dataset.laneIn, inp.value);
+      if (addOpen === inp.dataset.laneIn) { addOpen = null; app.render(); }
+    }, 120);
+  });
+  $('.board', el).addEventListener('scroll', debounce(() => markLaneChip(el), 80), { passive: true });
+  $('.board', el).addEventListener('wheel', e => {
+    // Rotella sullo spazio vuoto o sull'intestazione: scorre le colonne di lato.
+    const b = $('.board', el);
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const body = e.target.closest('.lane-body');
+    if (body && body.scrollHeight > body.clientHeight) return;
+    if (b.scrollWidth > b.clientWidth) { b.scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
   bindDrag(el);
-  bindSwipe(el);
 }
 
-// Riordino con la maniglia (mouse, dito o penna).
+// ---------- trascinamento: attività (anche tra colonne) e colonne ----------
 function bindDrag(el) {
-  let D = null;
+  const board = () => $('.board', el);
+  const clear = () => $$('.drop-before,.drop-end,.drop-lane,.lane-before,.lane-after', el).forEach(x => x.classList.remove('drop-before', 'drop-end', 'drop-lane', 'lane-before', 'lane-after'));
+  let raf = 0;
+  const tick = () => {
+    raf = 0;
+    if (!D || !D.started) return;
+    const b = board(); const r = b.getBoundingClientRect();
+    const edge = Math.min(70, r.width / 5);
+    let moved = false;
+    if (D.x < r.left + edge) { b.scrollLeft -= Math.ceil((r.left + edge - D.x) / 4); moved = true; }
+    else if (D.x > r.right - edge) { b.scrollLeft += Math.ceil((D.x - r.right + edge) / 4); moved = true; }
+    if (D.type === 'task' && D.lane) {
+      const body = $('.lane-body', D.lane);
+      if (body) {
+        const rb = body.getBoundingClientRect();
+        if (D.y < rb.top + 40 && D.y > rb.top - 60) { body.scrollTop -= 8; moved = true; }
+        else if (D.y > rb.bottom - 40) { body.scrollTop += 8; moved = true; }
+      }
+    }
+    if (moved) { target(); raf = requestAnimationFrame(tick); }
+  };
+  const start = () => {
+    D.started = true;
+    const r = D.el.getBoundingClientRect();
+    D.dx = D.x0 - r.left; D.dy = D.y0 - r.top;
+    const g = D.el.cloneNode(true);
+    g.classList.add('drag-ghost');
+    g.style.width = r.width + 'px';
+    if (D.type === 'lane') g.style.height = Math.min(r.height, 420) + 'px';
+    el.appendChild(g);
+    D.ghost = g;
+    D.el.classList.add('drag-src');
+    el.classList.add('dragging-on');
+    try { el.setPointerCapture(D.pid); } catch (e) { /* */ }
+  };
+  const target = () => {
+    clear();
+    const g = D.ghost;
+    g.style.transform = `translate(${D.x - D.dx}px, ${D.y - D.dy}px)`;
+    const under = document.elementFromPoint(D.x, D.y);
+    let lane = under && under.closest('.lane');
+    const lanes = $$('.lane', board());
+    if (!lane) {
+      // Fuori dalle colonne: prende la più vicina in orizzontale.
+      let bd = Infinity;
+      for (const ln of lanes) { const rc = ln.getBoundingClientRect(); const dd = D.x < rc.left ? rc.left - D.x : D.x > rc.right ? D.x - rc.right : 0; if (dd < bd) { bd = dd; lane = ln; } }
+    }
+    if (!lane) return;
+    if (D.type === 'lane') {
+      const others = lanes.filter(x => x !== D.el);
+      const before = others.find(x => { const rc = x.getBoundingClientRect(); return D.x < rc.left + rc.width / 2; });
+      if (before) before.classList.add('lane-before'); else if (others.length) others[others.length - 1].classList.add('lane-after');
+      D.target = { before: before ? before.dataset.lane : null, after: !before && others.length ? others[others.length - 1].dataset.lane : null };
+      return;
+    }
+    D.lane = lane;
+    lane.classList.add('drop-lane');
+    const rows = $$('.lane-body > .task:not(.sub):not(.done)', lane).filter(x => x !== D.el);
+    const before = rows.find(x => { const rc = x.getBoundingClientRect(); return D.y < rc.top + rc.height / 2; });
+    if (before) before.classList.add('drop-before');
+    else { const body = $('.lane-body', lane); if (body) body.classList.add('drop-end'); }
+    D.target = { lane: lane.dataset.lane, before: before ? before.dataset.id : null };
+  };
   el.addEventListener('pointerdown', e => {
-    const h = e.target.closest('[data-a=drag]');
-    if (!h || S.offline) return;
-    const row = h.closest('.task');
-    e.preventDefault();
-    h.setPointerCapture(e.pointerId);
-    const rows = $$('.task:not(.sub):not(.done)', el);
-    D = { row, rows, startY: e.clientY, id: row.dataset.id, target: null, h };
-    row.classList.add('dragging');
+    if (S.offline || D || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const h = e.target.closest('[data-a=drag],[data-a=lane-drag]');
+    const mouse = e.pointerType === 'mouse';
+    let type = null, src = null;
+    if (h && h.dataset.a === 'lane-drag') { type = 'lane'; src = h.closest('.lane'); }
+    else if (h) { type = 'task'; src = h.closest('.task'); }
+    else if (mouse && app.desk && !e.target.closest('button,input,a,select,textarea')) {
+      // Con il mouse si trascina anche dalla riga o dall'intestazione della colonna.
+      const row = e.target.closest('.task.can-drag');
+      const head = e.target.closest('.lane-h');
+      if (row) { type = 'task'; src = row; } else if (head) { type = 'lane'; src = head.closest('.lane'); }
+    }
+    if (!type || !src) return;
+    if (h) e.preventDefault();
+    D = { type, el: src, id: type === 'lane' ? src.dataset.lane : src.dataset.id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pid: e.pointerId, started: false, now: !!h };
+    if (D.now) { start(); target(); }
   });
   el.addEventListener('pointermove', e => {
-    if (!D) return;
-    const dy = e.clientY - D.startY;
-    D.row.style.transform = `translateY(${dy}px)`;
-    $$('.drop-before', el).forEach(x => x.classList.remove('drop-before'));
-    D.target = null;
-    for (const r of D.rows) {
-      if (r === D.row) continue;
-      const rc = r.getBoundingClientRect();
-      if (e.clientY < rc.top + rc.height / 2) { D.target = r; r.classList.add('drop-before'); break; }
-    }
-    if (!D.target) D.target = 'end';
-    const sc = $('#taskScroll', el); const rc = sc.getBoundingClientRect();
-    if (e.clientY < rc.top + 40) sc.scrollTop -= 8; else if (e.clientY > rc.bottom - 40) sc.scrollTop += 8;
+    if (!D || e.pointerId !== D.pid) return;
+    D.x = e.clientX; D.y = e.clientY;
+    if (!D.started) { if (Math.hypot(D.x - D.x0, D.y - D.y0) < 6) return; start(); }
+    e.preventDefault();
+    target();
+    if (!raf) raf = requestAnimationFrame(tick);
   });
-  const end = () => {
-    if (!D) return;
-    const { row, id, target } = D;
-    row.style.transform = ''; row.classList.remove('dragging');
-    $$('.drop-before', el).forEach(x => x.classList.remove('drop-before'));
+  const end = async e => {
+    if (!D || (e && e.pointerId !== D.pid)) return;
+    const d = D;
     D = null;
-    if (!target || !store.canWrite()) return;
-    const t = store.get(id);
-    const sibs = store.children(t.parent_id, 'task').filter(x => !x.completed && x.id !== id);
-    let sort;
-    if (target === 'end') sort = sibs.length ? sibs[sibs.length - 1].sort + 1000 : 1000;
-    else {
-      const tg = store.get(target.dataset.id);
-      const i = sibs.findIndex(x => x.id === tg.id);
-      sort = i > 0 ? (sibs[i - 1].sort + tg.sort) / 2 : tg.sort - 1000;
+    if (!d.started) return;
+    if (e && e.type === 'pointerup') el._swallow = true;
+    setTimeout(() => { el._swallow = false; }, 0);
+    clear();
+    d.ghost.remove();
+    d.el.classList.remove('drag-src');
+    el.classList.remove('dragging-on');
+    if (e && e.type === 'pointerup' && d.target && store.canWrite()) {
+      if (d.type === 'lane') await dropLane(d.id, d.target);
+      else await dropTask(d.id, d.target);
     }
-    if (sort !== t.sort) store.batch([{ id, sort }]);
+    if (pendingRender) { pendingRender = false; app.render(); }
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
 }
-
-// Scorrimento laterale su telefono: a destra completa, a sinistra elimina (punto 37).
-function bindSwipe(el) {
-  let W = null;
-  el.addEventListener('touchstart', e => {
-    const row = e.target.closest('.task');
-    if (!row || e.target.closest('[data-a=drag]') || app.desk || S.offline) return;
-    W = { row, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, lock: null };
-  }, { passive: true });
-  el.addEventListener('touchmove', e => {
-    if (!W) return;
-    const dx = e.touches[0].clientX - W.x, dy = e.touches[0].clientY - W.y;
-    if (W.lock === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) W.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (W.lock !== 'x') return;
-    W.dx = dx;
-    W.row.style.transform = `translateX(${dx}px)`;
-    W.row.style.background = dx > 0 ? 'var(--accent-soft)' : 'var(--danger-soft)';
-  }, { passive: true });
-  el.addEventListener('touchend', () => {
-    if (!W) return;
-    const { row, dx } = W;
-    W = null;
-    row.style.transform = ''; row.style.background = '';
-    if (Math.abs(dx) < 90) return;
-    const id = row.dataset.id;
-    if (dx > 0) toggle(id);
-    else removeTask(id);
-  });
+async function dropTask(id, { lane, before }) {
+  const t = store.get(id);
+  if (!t || !lane) return;
+  const sibs = store.children(lane, 'task').filter(x => !x.completed && x.id !== id);
+  let sort;
+  const i = before ? sibs.findIndex(x => x.id === before) : -1;
+  if (i < 0) sort = sibs.length ? sibs[sibs.length - 1].sort + 1000 : 1000;
+  else sort = i > 0 ? (sibs[i - 1].sort + sibs[i].sort) / 2 : sibs[i].sort - 1000;
+  const moved = t.parent_id !== lane;
+  if (!moved && laneMode(store.settings(), lane) !== 'manual') { toast('Questo elenco è ordinato in automatico: scegli «Ordine personale» dal menu ⋮ per riordinarlo a mano.'); return; }
+  if (!moved && sort === t.sort) return;
+  await store.batch([moved ? { id, sort, parent_id: lane } : { id, sort }]);
+  if (moved) toast(`Spostata in «${title(store.get(lane))}»`, 'Annulla', () => store.batch([{ id, sort: t.sort, parent_id: t.parent_id }]));
 }
+async function dropLane(id, { before, after }) {
+  const order = lists().map(l => l.id).filter(x => x !== id);
+  let i = before ? order.indexOf(before) : after ? order.indexOf(after) + 1 : order.length;
+  if (i < 0) i = order.length;
+  order.splice(i, 0, id);
+  const ops = [];
+  order.forEach((lid, k) => { const l = store.get(lid); if (l && l.sort !== (k + 1) * 1000) ops.push({ id: lid, sort: (k + 1) * 1000 }); });
+  if (ops.length) await store.batch(ops);
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.defaultPrevented && app.desk && app.R && app.R.view === 'tasks' && app.R.task && !isOverlayOpen()) app.go({ task: null });
+});
 
 export async function toggle(id) {
   if (!store.canWrite()) return;
@@ -274,23 +536,28 @@ async function newList() {
 async function listMenu(id) {
   const l = store.get(id);
   if (!l) return;
-  const st = store.settings();
-  const mode = (st.sortTasks || {})[id] || 'manual';
+  const mode = laneMode(store.settings(), id);
+  const hidden = hiddenSet().has(id);
+  const first = lists()[0];
   const a = await choose(title(l), [
-    { label: mode === 'date' ? 'Ordina a mano' : 'Ordina per data di scadenza', value: 'sort', icon: 'cal' },
-    { label: 'Rinomina', value: 'rename', icon: 'pen' },
-    { label: 'Sposta la lista a sinistra', value: 'up', icon: 'back' },
-    { label: 'Sposta la lista a destra', value: 'down', icon: 'fwd' },
-    { label: 'Elimina le completate', value: 'clear', icon: 'check' },
-    { label: 'Elimina lista', value: 'del', icon: 'trash', danger: true },
-  ]);
-  if (!a || !store.canWrite()) return;
-  if (a === 'sort') store.update('settings', d => { d.sortTasks = d.sortTasks || {}; d.sortTasks[id] = mode === 'date' ? 'manual' : 'date'; });
-  if (a === 'rename') { const r = await promptDialog('Rinomina lista', { label: 'Nome', value: title(l) }); if (r && r.value) store.update(id, d => { d.title = r.value; }); }
-  if (a === 'up' || a === 'down') {
-    const ls = lists(); const i = ls.findIndex(x => x.id === id); const j = i + (a === 'up' ? -1 : 1);
-    if (j >= 0 && j < ls.length) store.batch([{ id, sort: ls[j].sort }, { id: ls[j].id, sort: l.sort }]);
-  }
+    { html: '<span class="muted" style="font-size:12.5px;font-weight:700">Ordina per</span>', disabled: true, value: 'x' },
+    ...Object.entries(SORTS).map(([k, v]) => ({ label: v.label, value: 'sort:' + k })),
+    { sep: true },
+    { label: 'Rinomina elenco', value: 'rename', icon: 'pen' },
+    { label: 'Elimina elenco', value: 'del', icon: 'trash', danger: true },
+    { label: 'Sposta l\'elenco in prima posizione', value: 'first', icon: 'up', disabled: first && first.id === id },
+    { label: hidden ? 'Mostra nella schermata' : 'Nascondi dalla schermata', value: 'hide', icon: 'panel' },
+    { sep: true },
+    { label: 'Stampa elenco', value: 'print', icon: 'print' },
+    { label: 'Elimina tutte le attività completate', value: 'clear', icon: 'check' },
+  ], { current: 'sort:' + mode });
+  if (!a || a === 'x') return;
+  if (a === 'print') { printList(id); return; }
+  if (!store.canWrite()) return;
+  if (a.startsWith('sort:')) store.update('settings', d => { d.sortTasks = d.sortTasks || {}; d.sortTasks[id] = a.slice(5); });
+  if (a === 'rename') { const r = await promptDialog('Rinomina elenco', { label: 'Nome', value: title(l) }); if (r && r.value) store.update(id, d => { d.title = r.value; }); }
+  if (a === 'first') { await dropLane(id, { before: first.id }); laneFocus = id; app.render(); }
+  if (a === 'hide') setVisible(id, hidden);
   if (a === 'clear') {
     const done = store.children(id, 'task').filter(t => t.completed);
     if (!done.length) { toast('Nessuna attività completata.'); return; }
@@ -301,21 +568,34 @@ async function listMenu(id) {
   }
   if (a === 'del') {
     const n = store.children(id, 'task').length;
-    if (await confirmDialog(`Eliminare la lista «${esc(title(l))}»?`, `La lista e le sue ${n} attività vanno nel cestino per 30 giorni.`, { ok: 'Elimina', danger: true })) {
+    if (await confirmDialog(`Eliminare l'elenco «${esc(title(l))}»?`, `L'elenco e le sue ${n} attività vanno nel cestino per 30 giorni.`, { ok: 'Elimina', danger: true })) {
       await store.trash(id);
       app.go({ list: null, task: null });
-      toast('Lista nel cestino', 'Annulla', () => store.restore(id));
+      toast('Elenco nel cestino', 'Annulla', () => store.restore(id));
     }
   }
 }
 
+// Stampa: le attività da fare (con sotto-attività, scadenze, tag e note) e quelle completate.
+function printList(id) {
+  const l = store.get(id);
+  const w = window.open('', '_blank');
+  if (!w) { toast('Il browser ha bloccato la finestra di stampa.'); return; }
+  const { top } = laneData(l, true);
+  const done = store.children(id, 'task').filter(t => t.completed);
+  const row = (t, sub) => `<li class="${t.completed ? 'done' : ''} ${sub ? 'sub' : ''}"><b>${esc(title(t))}</b>${t.d.due && t.d.due.date ? ` <span class="m">· ${esc(fmtDay(t.d.due.date))}${t.d.due.time ? ' ' + esc(t.d.due.time) : ''}</span>` : ''}${t.d.star ? ' ★' : ''}${taskTagsOf(t.d).length ? ` <span class="m">${taskTagsOf(t.d).map(x => '#' + esc(x)).join(' ')}</span>` : ''}${t.d.notes ? `<div class="n">${esc(mdText(t.d.notes))}</div>` : ''}</li>`;
+  const block = ts => ts.map(t => row(t) + subs(t.id).map(s => row(s, true)).join('')).join('');
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title(l))}</title><style>body{font:15px/1.5 system-ui;max-width:760px;margin:30px auto;padding:0 20px}ul{list-style:none;padding:0}li{padding:6px 0 6px 26px;border-bottom:1px solid #ddd;position:relative}li::before{content:"☐";position:absolute;left:0}li.done::before{content:"☑"}li.done b{text-decoration:line-through;color:#777}li.sub{margin-left:26px}.m{color:#666;font-size:13px}.n{color:#444;font-size:13px;white-space:pre-wrap}h2{font-size:16px;margin-top:28px}</style><h1>${esc(title(l))}</h1><ul>${block(top) || '<li>Nessuna attività da fare.</li>'}</ul>${done.length ? `<h2>Completate (${done.length})</h2><ul>${done.map(t => row(t)).join('')}</ul>` : ''}`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+}
+
 // ---------- aggiunta rapida ----------
-export function quickAdd(state = null) {
+export function quickAdd(state = null, listId = null) {
   if (!store.canWrite()) return;
   const ls = lists();
   if (!ls.length) { newList(); return; }
-  const cur = currentList();
-  const st = state || { title: '', date: null, star: cur === 'starred', list: cur !== 'starred' ? cur : (store.settings().lastList && store.get(store.settings().lastList) ? store.settings().lastList : ls[0].id) };
+  const cur = listId && store.get(listId) ? listId : currentList();
+  const st = state || { title: '', date: null, star: F.star, tags: F.tag ? [F.tag] : [], list: cur };
   const el = sheet(`<h3>Nuova attività</h3><form>
     <input class="field-in" name="t" placeholder="Cosa devi fare?" value="${esc(st.title)}" autocomplete="off" enterkeyhint="done">
     <div class="chips" style="margin-top:10px;align-items:center;gap:8px">
@@ -323,7 +603,7 @@ export function quickAdd(state = null) {
       <button type="button" class="chip" data-q="star" style="padding:7px 10px;${st.star ? 'color:var(--due)' : ''}">${ic('star')}${st.star ? 'Speciale' : 'Stella'}</button>
       <label class="chip" style="padding:3px 6px">${ic('list')}<select name="l" class="sel" style="border:0;background:transparent;min-height:30px;padding:2px">${ls.map(l => `<option value="${l.id}" ${l.id === st.list ? 'selected' : ''}>${esc(title(l))}</option>`).join('')}</select></label>
     </div>
-    <p class="ok">Andrà nella lista «<b class="ln">${esc(title(store.get(st.list)))}</b>».</p>
+    <p class="ok">Andrà nell'elenco «<b class="ln">${esc(title(store.get(st.list)))}</b>»${(st.tags || []).length ? ` con il tag ${st.tags.map(x => '#' + esc(x)).join(' ')}` : ''}.</p>
     <div class="row-end"><button type="button" class="btn ghost" data-close>Chiudi</button><button class="btn primary">Aggiungi</button></div></form>`);
   const f = $('form', el);
   const sync = () => { st.title = f.t.value; st.list = f.l.value; $('.ln', el).textContent = title(store.get(st.list)); };
@@ -342,9 +622,10 @@ export function quickAdd(state = null) {
     const t = st.title.trim();
     if (!t) return;
     const due = st.date ? { date: st.date, time: null } : null;
-    const id = store.create('task', st.list, { title: t, notes: '', star: st.star, due, repeat: { every: 'none' } }, { first: true, plain: plainDue(due) });
+    const id = store.create('task', st.list, { title: t, notes: '', star: st.star, starredAt: st.star ? Date.now() : null, due, repeat: { every: 'none' }, tags: st.tags || [] }, { first: true, plain: plainDue(due) });
+    laneFocus = st.list;
     toast(`Aggiunta a «${title(store.get(st.list))}»`, 'Apri', () => app.go({ view: 'tasks', list: st.list, task: id }));
-    quickAdd({ title: '', date: null, star: st.star, list: st.list });
+    quickAdd({ title: '', date: null, star: st.star, tags: st.tags, list: st.list });
   });
   if (!('ontouchstart' in window) || state) setTimeout(() => f.t.focus(), 50);
 }
@@ -373,6 +654,7 @@ export function renderDetail(el, id) {
       <div class="grow" style="padding-left:6px"><button class="chip list needs-net" data-a="move" id="dList"></button></div>
       <button class="ib needs-net" data-a="star" id="dStar" aria-label="Speciale">${ic('star')}</button>
       <button class="ib needs-net" data-a="del" aria-label="Elimina">${ic('trash')}</button>
+      <button class="ib" data-a="close" data-only="desk" aria-label="Chiudi" title="Chiudi (Esc)">${ic('close')}</button>
     </div>
     <div class="scroll"><div class="form">
       ${ro ? '<div class="ro-note">Offline: sola lettura.</div>' : ''}
@@ -387,6 +669,8 @@ export function renderDetail(el, id) {
         <button class="ib needs-net" data-a="clear-date" id="dClear" aria-label="Togli data">${ic('close', 'sm')}</button></div></div>
       <div class="frow">${ic('repeat')}<select id="dRepeat" aria-label="Ripeti" class="needs-net">${Object.entries(REPEAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <label id="dEveryWrap" class="muted" style="font-size:13px">ogni <input type="number" min="1" max="99" id="dEvery" class="time" style="width:70px"></label></div>
+      <div class="frow" style="align-items:flex-start">${ic('tag')}<div class="grow tagedit"><span id="dTagChips"></span>
+        <input type="text" id="dTagIn" class="needs-net" list="dTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${ro ? 'readonly' : ''}><datalist id="dTagList"></datalist></div></div>
       <div class="frow" id="dSubsRow" style="align-items:flex-start">${ic('sub')}<div class="grow"><div class="subs" id="dSubs"></div>
         <div class="subrow needs-net"><span class="mini"><span style="border-style:dashed"></span></span><input type="text" id="dNewSub" placeholder="Aggiungi sotto-attività" aria-label="Nuova sotto-attività"></div></div></div>
       <div class="frow" style="align-items:flex-start">${ic('sketch')}<div class="grow"><div class="sketches" id="dSketches"></div>
@@ -411,6 +695,19 @@ export function renderDetail(el, id) {
   $('#dTime', el).addEventListener('change', e => setDue(id, { time: e.target.value || null }));
   $('#dRepeat', el).addEventListener('change', e => { if (store.canWrite()) store.update(id, d => { d.repeat = { every: e.target.value, n: d.repeat && d.repeat.n || 1 }; if (e.target.value !== 'none' && !(d.due && d.due.date)) toast('Aggiungi una data: la ripetizione parte da lì.'); }); });
   $('#dEvery', el).addEventListener('change', e => { if (store.canWrite()) store.update(id, d => { d.repeat = { ...(d.repeat || { every: 'day' }), n: Math.max(1, Math.min(99, +e.target.value || 1)) }; }); });
+  const tagIn = $('#dTagIn', el);
+  const addTag = () => {
+    const v = tagIn.value.split(',').map(normTag).filter(Boolean);
+    tagIn.value = '';
+    if (!v.length || !store.canWrite()) return;
+    store.update(id, d => { d.tags = [...new Set([...(d.tags || []), ...v])]; });
+  };
+  tagIn.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); }
+    if (e.key === 'Backspace' && !tagIn.value && store.canWrite()) { const tg = store.get(id).d.tags || []; if (tg.length) store.update(id, d => { d.tags = tg.slice(0, -1); }); }
+  });
+  tagIn.addEventListener('change', () => { if (tagIn.value && taskTagCounts({ all: true }).some(([x]) => x === normTag(tagIn.value))) addTag(); });
+  tagIn.addEventListener('blur', addTag);
   $('#dNewSub', el).addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -452,6 +749,12 @@ function updateDetail(t) {
   $('#dEvery', el).value = (d.repeat && d.repeat.n) || 1;
   $('#dRepeat', el).closest('.frow').hidden = sub;
   $('#dMail', el).innerHTML = d.mail ? mailCard(d.mail) : '';
+  // Tag: quelli aggiunti qui si tolgono con la ×; gli #hashtag vengono dal testo.
+  const own = d.tags || [];
+  const fromText = taskTagsOf({ title: d.title, notes: d.notes }).filter(x => !own.includes(x));
+  $('#dTagChips', el).innerHTML = own.map(x => `<span class="chip tag">#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('')
+    + fromText.map(x => `<span class="chip tag" title="Dal testo dell'attività">#${esc(x)}</span>`).join('');
+  $('#dTagList', el).innerHTML = taskTagCounts({ all: true }).filter(([x]) => !own.includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
   // Sotto-attività: riordinabili, con scadenza propria, promuovibili (punto 33).
   $('#dSubsRow', el).hidden = sub;
   if (!sub) {
@@ -491,8 +794,10 @@ async function onDetailClick(e, id) {
   const t = store.get(id);
   switch (b.dataset.a) {
     case 'back': history.state && history.state.znk ? history.back() : app.go({ task: null }); break;
+    case 'close': app.go({ task: null }); break;
+    case 'tag-rm': if (store.canWrite()) store.update(id, d => { d.tags = (d.tags || []).filter(x => x !== b.dataset.tag); }); break;
     case 'to-search': app.go({ view: 'search', task: null, from: null }); break;
-    case 'star': if (store.canWrite()) store.update(id, d => { d.star = !d.star; }); break;
+    case 'star': if (store.canWrite()) store.update(id, d => { d.star = !d.star; d.starredAt = d.star ? Date.now() : null; }); break;
     case 'del': removeTask(id); break;
     case 'done': toggle(id); break;
     case 'parent': app.go({ task: t.parent_id }); break;
