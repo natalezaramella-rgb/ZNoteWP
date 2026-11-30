@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.20.0
+Stable tag: 1.21.0
 License: GPLv2 or later
 
 Taccuino (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -112,6 +112,7 @@ Dalla 1.17.0.
 Utenti › ZNoteKeeper › Accesso con Google: accendi «Accedi con Google» sulla pagina di accesso (usa il client della scheda Google Tasks e lo stesso URI di reindirizzamento, niente da aggiungere in Google Cloud).
 Chi non ha un utente chiede l'accesso con il suo account Google: l'amministratore riceve un'email e approva o rifiuta. Solo all'approvazione viene creato l'utente WordPress (Sottoscrittore), abilitato a ZNoteKeeper, e la persona riceve l'invito.
 Agli accessi successivi la persona è riconosciuta dall'identificativo Google, non dall'email. Gli amministratori non possono entrare con Google; un utente esistente con la stessa email viene collegato solo per Gmail o domini Google Workspace.
+Dalla 1.21.0 l'app ha una sua pagina di accesso (/znotekeeper/login/) con nome utente o email e password del sito e «Accedi con Google»: chi apre /znotekeeper/ non passa più dalla pagina di accesso di WordPress. Chi ha la verifica in due passaggi di un altro plugin del sito (WP 2FA) viene mandato alla pagina di WordPress per completarla; la verifica di ZNoteKeeper resta allo sblocco, solo per chi l'ha attivata.
 Google sostituisce solo l'accesso al sito: le note restano chiuse con la password scelta al primo sblocco (ed eventuale verifica in due passaggi).
 
 == Notifiche ==

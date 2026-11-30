@@ -106,7 +106,7 @@ class ZNK_GLogin
     {
         nocache_headers();
         if (!self::is_on()) {
-            self::page('Accesso con Google non disponibile', 'L\'accesso con Google non è attivo su questo sito. Accedi con nome utente e password.', wp_login_url());
+            self::page('Accesso con Google non disponibile', 'L\'accesso con Google non è attivo su questo sito. Accedi con nome utente e password.', ZNK_App::login_url());
         }
         $state = 'znkl.' . self::b64url(random_bytes(32));
         $nonce = self::b64url(random_bytes(24));
@@ -153,15 +153,15 @@ class ZNK_GLogin
         $key = 'znk_gl_' . hash('sha256', $state);
         $t = get_transient($key);
         delete_transient($key); // monouso
-        $retry = add_query_arg('action', 'znk_google', wp_login_url());
+        $retry = ZNK_App::login_url('', true);
         if ($cookie === '' || !hash_equals($cookie, $state) || !is_array($t)) {
             self::page('Accesso non riuscito', 'La richiesta è scaduta o è stata aperta in un altro browser. Riprova.', $retry, 'Riprova');
         }
         if (!empty($_GET['error'])) {
-            self::page('Accesso annullato', 'Hai annullato l\'accesso con Google.', wp_login_url(), 'Torna all\'accesso');
+            self::page('Accesso annullato', 'Hai annullato l\'accesso con Google.', ZNK_App::login_url(), 'Torna all\'accesso');
         }
         if (!self::is_on()) {
-            self::page('Accesso con Google non disponibile', 'L\'accesso con Google non è attivo su questo sito.', wp_login_url());
+            self::page('Accesso con Google non disponibile', 'L\'accesso con Google non è attivo su questo sito.', ZNK_App::login_url());
         }
         $code = isset($_GET['code']) ? (string) wp_unslash($_GET['code']) : '';
         if ($code === '' || strlen($code) > 2048) {
@@ -263,7 +263,7 @@ class ZNK_GLogin
             if ($existing) {
                 $linked = get_user_meta($existing->ID, self::META, true);
                 if (self::is_admin_user($existing) || !self::authoritative($c) || ($linked !== '' && $linked !== $c['sub'])) {
-                    self::page('Usa nome utente e password', 'Esiste già un utente del sito con questo indirizzo email. Per sicurezza accedi con nome utente e password.', wp_login_url(), 'Vai all\'accesso');
+                    self::page('Usa nome utente e password', 'Esiste già un utente del sito con questo indirizzo email. Per sicurezza accedi con nome utente e password.', ZNK_App::login_url(), 'Vai all\'accesso');
                 }
                 if (ZNK_Users::is_enabled($existing->ID)) {
                     update_user_meta($existing->ID, self::META, $c['sub']);
@@ -276,7 +276,7 @@ class ZNK_GLogin
             }
         }
         if (self::is_admin_user($user)) {
-            self::page('Usa nome utente e password', 'Gli amministratori del sito accedono con nome utente e password.', wp_login_url(), 'Vai all\'accesso');
+            self::page('Usa nome utente e password', 'Gli amministratori del sito accedono con nome utente e password.', ZNK_App::login_url(), 'Vai all\'accesso');
         }
         if (!ZNK_Users::is_enabled($user->ID)) {
             self::page('Accesso sospeso', 'Il tuo accesso a ZNoteKeeper è stato sospeso dall\'amministratore del sito.', home_url('/'), 'Torna al sito');
@@ -480,7 +480,7 @@ class ZNK_GLogin
 
     // ---------- Pagina di messaggio ----------
 
-    private static function page($title, $text, $link, $label = 'Continua')
+    public static function page($title, $text, $link, $label = 'Continua')
     {
         status_header(200);
         header('X-Content-Type-Options: nosniff');
