@@ -41,7 +41,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   if (url.pathname.includes('/wp-json/') || url.searchParams.has('rest_route')) return;
   const shell = new URL(ZNK.shell);
-  const isShell = req.mode === 'navigate' && url.pathname === shell.pathname && (url.search === '' || url.searchParams.has('do') || url.searchParams.get('znk') === 'app');
+  const isShell = req.mode === 'navigate' && url.pathname === shell.pathname && (url.search === '' || url.searchParams.has('do') || url.searchParams.has('task') || url.searchParams.get('znk') === 'app');
   if (isShell) {
     // Rete prima (per avere sempre l'ultima versione), poi cache se offline.
     e.respondWith((async () => {

@@ -158,6 +158,14 @@ async function enter({ readonly, fresh }) {
   const st = store.settings();
   app.R = { view: st.lastView || 'notes', section: st.lastSection || null, page: null, list: st.lastList || null, task: null, from: null };
   if (doIt === 'search') app.R.view = 'search';
+  // Dal widget Android: ?task=<id> apre direttamente l'attività.
+  const openTask = p.get('task');
+  if (openTask) {
+    history.replaceState(null, '', location.pathname);
+    let t = store.get(openTask), list = null;
+    for (let x = t, n = 0; x && n < 10; x = store.get(x.parent_id), n++) if (x.kind === 'list') { list = x.id; break; }
+    if (t && store.alive(t) && list) Object.assign(app.R, { view: 'tasks', list, task: openTask });
+  }
   render();
   if (doIt === 'new-page') notes.newPage();
   if (doIt === 'new-task') tasks.quickAdd();

@@ -215,7 +215,7 @@ final class Sync {
     }
 
     /** Nuova attività in cima all'elenco. */
-    static String add(Context c, String listId, String title) {
+    static String add(Context c, String listId, String title, String notes, String date, String time, boolean star) {
         byte[] mk = Store.mk(c);
         if (mk == null) return "Widget non collegato.";
         JSONObject cache = Store.cache(c);
@@ -223,14 +223,16 @@ final class Sync {
             double sort = 1000;
             List<JSONObject> sib = children(cache, listId, false);
             if (!sib.isEmpty()) sort = sib.get(0).optDouble("sort", 0) - 1000;
-            JSONObject d = new JSONObject().put("title", title).put("notes", "").put("star", false)
-                    .put("starredAt", JSONObject.NULL).put("due", JSONObject.NULL)
+            JSONObject due = date != null ? new JSONObject().put("date", date).put("time", time != null ? time : JSONObject.NULL) : null;
+            String[] pd = date != null ? plainDue(date, time) : null;
+            JSONObject d = new JSONObject().put("title", title).put("notes", notes != null ? notes : "").put("star", star)
+                    .put("starredAt", star ? (Object) System.currentTimeMillis() : JSONObject.NULL).put("due", due != null ? due : JSONObject.NULL)
                     .put("repeat", new JSONObject().put("every", "none")).put("tags", new JSONArray());
             String id = UUID.randomUUID().toString();
             JSONArray ops = new JSONArray();
             ops.put(new JSONObject().put("id", id).put("kind", "task").put("parent_id", listId).put("sort", sort)
-                    .put("data", Crypto.encItem(mk, id, d.toString())).put("due_at", JSONObject.NULL)
-                    .put("remind_at", JSONObject.NULL).put("completed", false));
+                    .put("data", Crypto.encItem(mk, id, d.toString())).put("due_at", pd != null ? pd[0] : JSONObject.NULL)
+                    .put("remind_at", pd != null ? pd[1] : JSONObject.NULL).put("completed", false));
             String err = send(c, ops);
             if (err != null) return err;
             JSONArray tasks = cache.optJSONArray("tasks");
