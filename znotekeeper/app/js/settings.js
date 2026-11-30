@@ -12,6 +12,7 @@ import { manage as manageMfa } from './mfa.js';
 import { exportBackup, restoreBackup, exportMarkdown } from './transfer.js';
 import { unb64 } from './crypto.js';
 import { scheduleLocalReminders } from './tasks.js';
+import * as Z from './zlock.js';
 
 let mailInfo = null;
 let local = { pin: false, bio: false, bioOk: false };
@@ -21,6 +22,7 @@ async function loadLocal() {
   local.bio = !!(await kv.get('bio'));
   local.rem = !!(await kv.get('rem'));
   local.bioOk = await L.bioSupported();
+  local.zbio = await Z.hasBio();
 }
 
 const row = (icon, lab, hint, right) => `<div class="srow">${icon ? ic(icon) : ''}<div class="grow"><div class="lab">${lab}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>${right || ''}</div>`;
@@ -86,6 +88,10 @@ function paint(el) {
         ${row('key', 'Cambia password delle note', 'Immediato: le note restano come sono.', btn('change-pw', 'Cambia'))}
       </div></div>
 
+      <div class="sect"><h3>Password dei segreti</h3><div class="card">
+        ${zRows(st)}
+      </div></div>
+
       <div class="sect"><h3>Backup ed esportazione</h3><div class="card">
         ${row('download', 'Backup cifrato', 'File .znk con tutto il tuo spazio, leggibile solo con la tua password.', btn('backup', 'Scarica'))}
         ${row('upload', 'Ripristina da backup', 'Aggiunge o sostituisce gli elementi presenti nel file.', btn('restore', 'Scegli file'))}
@@ -109,13 +115,27 @@ function paint(el) {
       </div></div>
     </div>`;
   $('#autolock', el).value = String(st.autolock ?? 5);
+  if ($('#zmin', el)) $('#zmin', el).value = String(Z.minutes());
   const sc = $('.scroll', el); if (sc) sc.scrollTop = top;
+}
+
+function zRows(st) {
+  const z = st.zlock;
+  if (!z) return row('lock', 'Password dei segreti', 'Spenta. Una seconda password, diversa da quella delle note, per aprire Foglio segreti, I miei secrets e Secrets clienti. Quei dati vengono cifrati una seconda volta con una chiave che si apre solo con questa password.', '<button class="btn primary small needs-net" data-a="z-on">Attiva</button>');
+  return `${row('lock', 'Password dei segreti', `Attiva${z.created ? ' dal ' + esc(fmtWhen(z.created)) : ''}: Foglio segreti, I miei secrets e Secrets clienti sono cifrati anche con questa password. ${S.zk ? 'Ora le sezioni sono aperte.' : 'Ora le sezioni sono chiuse.'}`, S.zk ? btn('z-lock', 'Chiudi ora') : '')}
+    ${row('', 'Richiedila se non le usi da', 'Con «Ogni volta» la chiede quando rientri in una delle tre sezioni da un\'altra parte dell\'app. Il blocco automatico dell\'app chiude comunque anche queste.', `<select id="zmin" class="needs-net">${Z.MINUTES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}
+    ${local.bio ? row('finger', 'Impronta o volto anche per i segreti', 'Solo su questo dispositivo, con lo sblocco biometrico dell\'app già attivo.', sw('zbio', local.zbio, 'Impronta per i segreti')) : ''}
+    ${row('key', 'Cambia password dei segreti', 'Immediato: i dati non vengono ricifrati.', btn('z-change', 'Cambia', 'ghost needs-net'))}
+    ${row('shield', 'Codice di recupero dei segreti', 'Serve se dimentichi la password dei segreti. Generandone uno nuovo, il vecchio smette di valere.', btn('z-code', 'Nuovo', 'ghost needs-net'))}
+    ${row('', 'Spegni la password dei segreti', 'Le tre sezioni tornano protette solo dalla password delle note.', btn('z-off', 'Spegni', 'danger needs-net'))}`;
 }
 
 async function onChange(e) {
   const t = e.target;
   const el = t.closest('[data-pane]') || document;
   if (t.id === 'theme') { localStorage.setItem('znk-theme', t.value); applyTheme(); return; }
+  if (t.id === 'zmin') { await Z.setMinutes(+t.value); return; }
+  if (t.id === 'zbio') { t.checked = !t.checked; if (await Z.toggleBio(!local.zbio)) local.zbio = !local.zbio; paint(el); return; }
   if (t.id === 'autolock') { if (store.canWrite()) store.update('settings', d => { d.autolock = +t.value; }); return; }
   if (t.id === 'mMode') {
     if (!store.canWrite()) return;
@@ -143,7 +163,7 @@ async function onChange(e) {
       const p = await L.askPassword('Attiva impronta o volto');
       if (!p) return;
       try { await L.enableBio(); local.bio = true; toast('Sblocco con impronta o volto attivo su questo dispositivo.'); } catch (err) { toast(err.name === 'NotAllowedError' ? 'Operazione annullata.' : err.message); }
-    } else { await L.disableBio(); local.bio = false; toast('Sblocco biometrico disattivato.'); }
+    } else { await L.disableBio(); await kv.del('zbio'); local.bio = false; local.zbio = false; toast('Sblocco biometrico disattivato.'); }
     paint(el); return;
   }
   if (t.id === 'mailrec') {
@@ -191,6 +211,11 @@ async function onClick(e) {
   try {
     switch (a) {
       case 'lock': app.lock(); break;
+      case 'z-on': await Z.enableFlow(); paint(el); break;
+      case 'z-lock': await app.zrelock(true); paint(el); break;
+      case 'z-change': await Z.changeFlow(); break;
+      case 'z-code': await Z.newCodeFlow(); break;
+      case 'z-off': await Z.disableFlow(); paint(el); break;
       case 'copy-addr': navigator.clipboard.writeText(mailInfo.address).then(() => toast('Indirizzo copiato.')); break;
       case 'rm-sender': mailInfo.senders = await api('DELETE', `mail/senders/${b.dataset.h}`); paint(el); break;
       case 'mail-test': await api('POST', 'mail/test', {}); toast('Email di prova creata: tra un attimo la trovi tra le note.'); setTimeout(async () => { await store.sync(); (await import('./mailin.js')).importInbox(); }, 500); break;

@@ -23,7 +23,25 @@ export function fmtFp(fp) {
 }
 
 // ---------- chiavi dell'utente ----------
-export async function newUserKeys(space) {
+// Con la password dei segreti attiva, dentro la scatola dello spazio c'è una seconda scatola chiusa con quella chiave.
+async function sealPriv(space, zk, secret) {
+  let inner = te.encode(JSON.stringify(secret));
+  if (zk) inner = te.encode(JSON.stringify({ z: await aesEnc(zk.key, inner, AAD_PRIV + '-z') }));
+  return aesEnc(space.key, inner, AAD_PRIV);
+}
+async function openPriv(space, zk, box) {
+  const o = JSON.parse(td.decode(await aesDec(space.key, box, AAD_PRIV)));
+  if (!o.z) return { secret: o, sealed: false };
+  if (!zk) throw new Error('La sezione protetta è bloccata.');
+  return { secret: JSON.parse(td.decode(await aesDec(zk.key, o.z, AAD_PRIV + '-z'))), sealed: true };
+}
+/** Richiude le chiavi private (con o senza la chiave in più), senza cambiarle. */
+export async function rewrapPriv(space, fromZk, toZk, row) {
+  const { secret } = await openPriv(space, fromZk, row.priv);
+  return { pub_enc: row.pub_enc, pub_sig: row.pub_sig, priv: await sealPriv(space, toZk, secret) };
+}
+
+export async function newUserKeys(space, zk = null) {
   const e = await subtle.generateKey(ECDH, true, ['deriveBits']);
   const s = await subtle.generateKey(ECDSA, true, ['sign', 'verify']);
   const pubEnc = b64(await subtle.exportKey('spki', e.publicKey));
@@ -33,13 +51,13 @@ export async function newUserKeys(space) {
     s: b64(await subtle.exportKey('pkcs8', s.privateKey)),
     pub_enc: pubEnc, pub_sig: pubSig,
   };
-  const priv = await aesEnc(space.key, te.encode(JSON.stringify(secret)), AAD_PRIV);
+  const priv = await sealPriv(space, zk, secret);
   return { pub_enc: pubEnc, pub_sig: pubSig, priv };
 }
 
 /** Apre le chiavi private. Le pubbliche si prendono da dentro la scatola cifrata, non dal sito. */
-export async function openUserKeys(space, uid, row) {
-  const secret = JSON.parse(td.decode(await aesDec(space.key, row.priv, AAD_PRIV)));
+export async function openUserKeys(space, uid, row, zk = null) {
+  const { secret, sealed } = await openPriv(space, zk, row.priv);
   if (secret.pub_enc !== row.pub_enc || secret.pub_sig !== row.pub_sig) throw new Error('Le chiavi pubbliche sul sito non corrispondono alle tue.');
   return {
     uid,
@@ -47,6 +65,7 @@ export async function openUserKeys(space, uid, row) {
     sigPriv: await subtle.importKey('pkcs8', unb64(secret.s), ECDSA, false, ['sign']),
     pub_enc: secret.pub_enc, pub_sig: secret.pub_sig,
     fp: await fingerprint(uid, secret.pub_enc, secret.pub_sig),
+    sealed,
   };
 }
 

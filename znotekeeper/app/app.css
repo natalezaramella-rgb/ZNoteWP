@@ -717,3 +717,14 @@ button.chip.tag:hover{filter:brightness(.96)}
 .app:not(.desk) .board{gap:10px;padding:2px 12px 12px;scroll-snap-type:x mandatory;scroll-padding:0 12px;overscroll-behavior-x:contain}
 .app:not(.desk) .lane{width:calc(100vw - 40px);max-width:460px;scroll-snap-align:start;height:100%;border-radius:16px}
 .app:not(.desk) .lane-body{padding-bottom:70px}
+/* password dei segreti (1.10.0): schermata al posto delle sezioni protette */
+.zlock{max-width:400px;width:100%;margin:0 auto;padding:48px 20px 32px;text-align:center;display:flex;flex-direction:column}
+.zlock .zl-ic{width:64px;height:64px;border-radius:20px;margin:0 auto 16px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.zlock .zl-ic svg{width:30px;height:30px}
+.zlock h2{font-family:var(--f-display);font-size:24px;margin:0 0 6px}
+.zlock p{margin:0 0 20px}
+.zlock form{display:flex;flex-direction:column;gap:10px}
+.zlock .btn{width:100%}
+.zlock .alt{margin-top:12px;display:flex;justify-content:center}
+.zlock .alt button{display:inline-flex;align-items:center;gap:8px;color:var(--accent);font-weight:700;min-height:44px}
+.zlock .forgot{margin-top:4px;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px;min-height:40px}

@@ -28,7 +28,7 @@ const V = {
   hw: {}, // revisione più alta vista per voce (per accorgersi di versioni vecchie riproposte)
 };
 const me = () => (V.keys ? V.keys.uid : 0);
-window.addEventListener('focus', () => { if (S.space && V.loaded && app.R && app.R.view === 'vault') refresh(); });
+window.addEventListener('focus', () => { if (S.space && store.zOpen() && V.loaded && app.R && app.R.view === 'vault') refresh(); });
 
 export function forget() {
   V.keys = null; V.keysBusy = null; V.entries.clear(); V.people.clear(); V.dir = null; V.stamp = null; V.loaded = false; V.failed = null; V.busy = null;
@@ -39,6 +39,7 @@ export function forget() {
 /** Crea le chiavi di condivisione al primo sblocco (servono anche per ricevere condivisioni). */
 export function ensureKeys() {
   if (V.keys) return Promise.resolve(V.keys);
+  if (!store.zOpen()) return Promise.reject(new Error('La sezione protetta è bloccata.'));
   if (V.keysBusy) return V.keysBusy;
   V.keysBusy = (async () => {
     let r;
@@ -51,14 +52,26 @@ export function ensureKeys() {
       if (!r || !r.keys) throw e;
     }
     if (!r.keys) {
-      const nk = await K.newUserKeys(S.space);
+      const nk = await K.newUserKeys(S.space, store.zActive() ? S.zk : null);
       try { r = await api('POST', 'vault/keys', nk, { quiet: true }); } catch (e) { if (e.status !== 409) throw e; r = await api('GET', 'vault/keys', undefined, { quiet: true }); }
       await kv.set('vault-keys', r);
     }
-    V.keys = await K.openUserKeys(S.space, r.uid, r.keys);
+    V.keys = await K.openUserKeys(S.space, r.uid, r.keys, S.zk);
+    // Password dei segreti attiva ma chiavi ancora chiuse solo con lo spazio: si richiudono anche con quella.
+    if (store.zActive() && S.zk && !V.keys.sealed && !S.offline) rewrapKeys(S.zk).catch(e => console.warn('chiavi secrets', e));
     return V.keys;
   })().catch(e => { V.keysBusy = null; throw e; });
   return V.keysBusy;
+}
+
+/** Richiude le chiavi private con la chiave della password dei segreti (toZk) o solo con lo spazio (null). */
+export async function rewrapKeys(toZk) {
+  const r = await api('GET', 'vault/keys', undefined, { quiet: true });
+  if (!r.keys) return;
+  const body = await K.rewrapPriv(S.space, S.zk, toZk, r.keys);
+  const out = await api('POST', 'vault/keys/priv', body, { quiet: true });
+  await kv.set('vault-keys', out);
+  if (V.keys) V.keys.sealed = !!toZk;
 }
 
 // ---------- caricamento e decifratura ----------

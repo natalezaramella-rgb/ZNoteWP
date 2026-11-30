@@ -25,7 +25,10 @@ const savedMd = () => (item() ? item().d.md || '' : '');
 export const dirty = () => draft !== null && draft !== savedMd();
 
 /** Dimentica bozza e versioni in memoria (al blocco). */
-export function forget() { draft = null; baseRev = null; E = null; vers = null; versAt = 0; cache.clear(); }
+export function forget() {
+  draft = null; baseRev = null; E = null; vers = null; versAt = 0; cache.clear();
+  ['secrets', 'more'].forEach(k => { const nb = document.querySelector(`#nav [data-nav=${k}]`); if (nb) nb.classList.remove('dirty'); });
+}
 
 window.addEventListener('beforeunload', e => { if (S.space && dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -49,7 +52,7 @@ function loadVersions(force = false) {
 async function versionMd(vid) {
   if (cache.has(vid)) return cache.get(vid);
   const r = await api('GET', `items/${ID}/versions/${vid}`);
-  const d = await S.space.decItem(ID, r.data);
+  const d = await store.openData(ID, r.data);
   cache.set(vid, d.md || '');
   return d.md || '';
 }
@@ -110,7 +113,9 @@ function bindPicker(el) {
 
 // ---------- foglio ----------
 export function renderMain(el) {
-  if (!el) { if (E && E.editor) E.editor.flush(); E = null; return; }
+  // In modalità Markdown l'editor visuale nascosto ha il testo vecchio: farlo «scaricare» creava una finta
+  // modifica non salvata (e un Salva avrebbe rimesso il testo vecchio). Il testo giusto è già nella bozza.
+  if (!el) { if (E && E.editor && E.mode !== 'md') E.editor.flush(); E = null; return; }
   const it = item();
   loadVersions();
   if (E && E.el === el && el.isConnected) {

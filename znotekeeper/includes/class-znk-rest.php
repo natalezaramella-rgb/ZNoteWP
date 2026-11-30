@@ -89,6 +89,7 @@ class ZNK_REST
         self::r('/items/(?P<id>[A-Za-z0-9_-]{1,40})', 'DELETE', [$c, 'item_purge']);
         self::r('/items/(?P<id>[A-Za-z0-9_-]{1,40})/versions', 'GET', [$c, 'versions']);
         self::r('/items/(?P<id>[A-Za-z0-9_-]{1,40})/versions/(?P<vid>\d{1,12})', 'GET', [$c, 'version_one']);
+        self::r('/items/(?P<id>[A-Za-z0-9_-]{1,40})/versions/reseal', 'POST', [$c, 'versions_reseal']);
 
         self::r('/inbox', 'GET', [$c, 'inbox']);
         self::r('/inbox/(?P<id>\d+)', 'DELETE', [$c, 'inbox_delete']);
@@ -762,7 +763,8 @@ class ZNK_REST
             }
             // Cronologia delle versioni delle pagine (punto 31): una copia ogni 10 minuti, ultime 50.
             // «I miei segreti»: ogni salvataggio (pulsante Salva) conserva la versione precedente, fino a 1000.
-            if ($cur->kind === 'secret' && isset($f['data']) && $f['data'] !== $cur->data && $cur->data) {
+            // «noversion»: la ricifratura per la password dei segreti cambia la serratura, non il contenuto.
+            if ($cur->kind === 'secret' && isset($f['data']) && $f['data'] !== $cur->data && $cur->data && empty($p['noversion'])) {
                 $vt = ZNK_DB::t('versions');
                 $wpdb->insert($vt, ['user_id' => $uid, 'item_id' => $id, 'created_at' => $cur->updated_at, 'data' => $cur->data]);
                 $ids = $wpdb->get_col($wpdb->prepare("SELECT id FROM $vt WHERE user_id = %d AND item_id = %s ORDER BY created_at DESC, id DESC LIMIT 1000, 1000", $uid, $id));
@@ -875,6 +877,27 @@ class ZNK_REST
             return self::err('znk_not_found', 'Versione non trovata.', 404);
         }
         return ['id' => (int) $r->id, 'at' => $r->created_at . 'Z', 'data' => $r->data];
+    }
+
+    /**
+     * Password dei segreti (1.10.0): il browser ricifra le versioni già salvate con la chiave in più (o la toglie).
+     * Cambia solo il contenuto cifrato, mai data o ordine; al massimo 100 versioni per chiamata.
+     */
+    public static function versions_reseal($req, $ctx)
+    {
+        global $wpdb;
+        $p = self::json($req);
+        $list = isset($p['list']) && is_array($p['list']) ? array_slice($p['list'], 0, 100) : [];
+        $uid = (int) $ctx['user']->user_id;
+        $vt = ZNK_DB::t('versions');
+        $n = 0;
+        foreach ($list as $v) {
+            if (!is_array($v) || empty($v['id']) || !isset($v['data']) || !is_string($v['data']) || strpos($v['data'], 'v1.') !== 0 || strlen($v['data']) > self::MAX_DATA) {
+                continue;
+            }
+            $n += (int) $wpdb->update($vt, ['data' => $v['data']], ['user_id' => $uid, 'item_id' => $req['id'], 'id' => (int) $v['id']]);
+        }
+        return ['ok' => true, 'updated' => $n];
     }
 
     // ===================== Email → nota =====================

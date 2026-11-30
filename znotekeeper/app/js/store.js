@@ -6,6 +6,8 @@ import { toast } from './ui.js';
 
 export const S = {
   space: null,
+  zk: null, // chiave della password dei segreti (aperta solo per qualche minuto)
+  zoff: false, // durante lo spegnimento della password dei segreti si salva senza la chiave in più
   vault: null,
   priv: null,
   me: null,
@@ -57,13 +59,59 @@ export function settings() {
   return (s && s.d) || {};
 }
 
+// ---------- password dei segreti (1.10.0) ----------
+// Foglio segreti e Secrets clienti hanno, dentro la cifratura dello spazio, una seconda cifratura con una chiave
+// aperta solo dalla password dei segreti. Le chiavi private di «I miei secrets» sono chiuse allo stesso modo.
+export const PROT = new Set(['secret', 'access']);
+export const zActive = () => !!settings().zlock;
+export const zOpen = () => !zActive() || !!S.zk;
+
+/** Applica la cifratura in più agli elementi protetti, con la chiave aperta al momento del salvataggio. */
+export async function sealFor(id, kind, d, zk) {
+  if (!PROT.has(kind) || S.zoff || !zActive()) return d;
+  if (!zk) throw new Error('La sezione protetta è bloccata: sbloccala per salvare.');
+  return { z: await zk.encItem(id, d) };
+}
+/** Toglie le due cifrature da un dato grezzo (anche dalle versioni del Foglio segreti). */
+export async function openData(id, raw) {
+  const d = await S.space.decItem(id, raw);
+  if (d && d.z) {
+    if (!S.zk) throw new Error('La sezione protetta è bloccata.');
+    return S.zk.decItem(id, d.z);
+  }
+  return d;
+}
+
 async function decryptRow(row) {
   const it = { ...row, d: null, _raw: row.data };
   delete it.data;
   if (row.lazy || !row.data) { it.d = row.lazy ? { lazy: true } : null; return it; }
-  try { it.d = await S.space.decItem(row.id, row.data); } catch (e) { console.warn('decifratura fallita', row.id); }
+  try {
+    const d = await S.space.decItem(row.id, row.data);
+    if (d && d.z) {
+      it._z = true;
+      it.d = S.zk ? await S.zk.decItem(row.id, d.z) : null;
+    } else it.d = d;
+  } catch (e) { console.warn('decifratura fallita', row.id); }
   return it;
 }
+/** Senza la chiave in più gli elementi protetti restano in memoria solo cifrati. */
+export function hideProtected() {
+  if (!zActive() || S.zk) return;
+  for (const it of S.items.values()) if (PROT.has(it.kind) && !it.lazy) it.d = null;
+}
+/** Dopo lo sblocco: decifra di nuovo gli elementi protetti dalla copia cifrata. */
+export async function reopenProtected() {
+  for (const it of [...S.items.values()]) {
+    if (!PROT.has(it.kind) || !it._raw || pending.has(it.id)) continue;
+    const fresh = await decryptRow({ ...it, data: it._raw });
+    delete fresh._raw; fresh._raw = it._raw;
+    S.items.set(it.id, fresh);
+  }
+  emit();
+}
+/** Elementi protetti ancora senza la cifratura in più (prima attivazione interrotta, dati vecchi). */
+export const unsealed = () => [...S.items.values()].filter(it => PROT.has(it.kind) && it._raw && !it._z && it.d && !it.purged);
 
 /** Carica la copia locale (usata all'avvio e offline). */
 export async function loadCache() {
@@ -73,6 +121,7 @@ export async function loadCache() {
     if (r.purged) continue;
     S.items.set(r.id, await decryptRow(r));
   }
+  hideProtected();
   S.seq = (await kv.get('seq')) || 0;
   emit();
 }
@@ -99,6 +148,7 @@ export async function sync() {
       S.items.set(row.id, await decryptRow(row));
       put.push(row);
     }
+    if (put.length) hideProtected();
     if (put.length) await idbItems.putMany(put);
     if (del.length) await idbItems.delMany(del);
     S.seq = r.seq;
@@ -148,23 +198,27 @@ export function save(id, patch, { quiet = false } = {}) {
   S.items.set(id, it);
   emit();
   pending.add(id);
+  // La chiave in più si prende ora: se la sezione si richiude prima dell'invio, il salvataggio va comunque.
+  const zk = S.zk;
   const prev = chains.get(id) || Promise.resolve();
-  const job = prev.catch(() => {}).then(() => send(id, patch, quiet));
+  const job = prev.catch(() => {}).then(() => send(id, patch, quiet, false, zk));
   chains.set(id, job);
   job.finally(() => { if (chains.get(id) === job) { chains.delete(id); pending.delete(id); } });
   return job;
 }
 
-async function send(id, patch, quiet, force = false) {
+async function send(id, patch, quiet, force = false, zk = null) {
   const it = S.items.get(id);
   if (!it) return;
+  const plain = 'd' in patch ? patch.d : it.d;
   const body = { kind: it.kind };
   for (const k of ['parent_id', 'sort', 'due_at', 'remind_at', 'completed']) if (k in patch) body[k] = patch[k];
   if ('deleted' in patch) body.deleted = !!patch.deleted;
   if ('d' in patch || !it.rev) {
-    body.data = patch.raw || (it.kind === 'blob' ? patch.raw : await S.space.encItem(id, it.d));
+    body.data = patch.raw || (it.kind === 'blob' ? patch.raw : await S.space.encItem(id, await sealFor(id, it.kind, plain, zk)));
     if (!it.rev) for (const k of ['parent_id', 'sort', 'due_at', 'remind_at', 'completed']) body[k] = it[k];
   }
+  if (patch.noversion) body.noversion = true;
   if (it.rev) body.base_rev = it.rev;
   if (force) body.force = true;
   try {
@@ -172,7 +226,7 @@ async function send(id, patch, quiet, force = false) {
     const now = S.items.get(id) || it;
     Object.assign(now, { rev: r.rev, seq: r.seq, size: r.size, updated_at: r.updated_at, created_at: r.created_at, deleted_at: r.deleted_at, lazy: r.lazy });
     if (body.data) now.size = body.data.length;
-    if (body.data !== undefined) now._raw = body.data;
+    if (body.data !== undefined) { now._raw = body.data; if (PROT.has(it.kind)) now._z = !!(zk && zActive() && !S.zoff); }
     await idbItems.putMany([toRow(now, now._raw)]);
   } catch (e) {
     if (e.status === 409 && e.data && e.data.current) {
@@ -190,7 +244,7 @@ async function send(id, patch, quiet, force = false) {
         return;
       }
       it.rev = server.rev;
-      return send(id, patch, quiet, true);
+      return send(id, patch, quiet, true, zk);
     }
     if (isOffline(e)) setOffline(true);
     if (!quiet) toast(isOffline(e) ? 'Connessione persa: la modifica non è stata salvata.' : e.message);
@@ -262,7 +316,7 @@ export async function batch(ops, deletedAt) {
     if ('deleted' in op) it.deleted_at = op.deleted ? now : null;
     const b = { id: op.id, kind: it.kind, base_rev: it.rev, force: true };
     for (const k of ['parent_id', 'sort', 'completed', 'due_at', 'remind_at', 'deleted']) if (k in op) b[k] = op[k];
-    if (op.d) { it.d = op.d; b.data = await S.space.encItem(op.id, op.d); }
+    if (op.d) { it.d = op.d; b.data = await S.space.encItem(op.id, await sealFor(op.id, it.kind, op.d, S.zk)); }
     body.push(b);
   }
   emit();
@@ -352,7 +406,7 @@ export async function saveDrawing(id, parentId, data) {
 }
 
 export function forgetMemory() {
-  S.space = null; S.priv = null; S.vault = null;
+  S.space = null; S.zk = null; S.zoff = false; S.priv = null; S.vault = null;
   S.items.clear();
   for (const v of urlCache.values()) URL.revokeObjectURL(v.url);
   urlCache.clear(); drawCache.clear();

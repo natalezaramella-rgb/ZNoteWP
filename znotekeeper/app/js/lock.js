@@ -413,7 +413,7 @@ export async function disablePin() {
 }
 
 // ---------- impronta / volto (WebAuthn PRF) ----------
-async function prfEval(b) {
+export async function prfEval(b) {
   const cred = await navigator.credentials.get({
     publicKey: {
       challenge: C.rand(32),

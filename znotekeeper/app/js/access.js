@@ -47,7 +47,7 @@ const myName = () => tpl().fromName || (S.me && S.me.user && S.me.user.name) || 
 let links = new Map(); // item_id → invii, dal più recente
 let linksAt = 0;
 let linksBusy = null;
-window.addEventListener('focus', () => { if (S.space && app.R.view === 'access') loadLinks(true); });
+window.addEventListener('focus', () => { if (S.space && store.zOpen() && app.R && app.R.view === 'access') loadLinks(true); });
 export function loadLinks(force = false) {
   if (S.offline) return Promise.resolve();
   if (!force && (linksBusy || Date.now() - linksAt < 20000)) return linksBusy || Promise.resolve();

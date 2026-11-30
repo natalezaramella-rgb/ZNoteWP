@@ -131,6 +131,7 @@ class ZNK_Vault
         $id = '(?P<id>[A-Za-z0-9_-]{1,40})';
         self::r('/vault/keys', 'GET', 'keys_get');
         self::r('/vault/keys', 'POST', 'keys_set');
+        self::r('/vault/keys/priv', 'POST', 'keys_rewrap');
         self::r('/vault/people', 'GET', 'people');
         self::r('/vault', 'GET', 'all');
         self::r("/vault/$id", 'PUT', 'put');
@@ -253,6 +254,33 @@ class ZNK_Vault
         ));
         if (!$ok) {
             return self::err('znk_exists', 'Le chiavi di condivisione esistono già.', 409);
+        }
+        return self::keys_get($req, $ctx);
+    }
+
+    /**
+     * Password dei segreti (1.10.0): cambia solo la scatola cifrata delle chiavi private, mai le chiavi pubbliche,
+     * così chi ha condiviso qualcosa con te non vede cambiare nulla.
+     */
+    public static function keys_rewrap($req, $ctx)
+    {
+        global $wpdb;
+        $uid = self::uid($ctx);
+        $p = self::json($req);
+        if (!self::valid_box(isset($p['priv']) ? $p['priv'] : null, 4096) || empty($p['pub_enc']) || empty($p['pub_sig'])) {
+            return self::err('znk_bad', 'Chiavi non valide.');
+        }
+        $t = self::t('vkeys');
+        $n = $wpdb->query($wpdb->prepare(
+            "UPDATE $t SET priv = %s WHERE user_id = %d AND pub_enc = %s AND pub_sig = %s",
+            wp_json_encode($p['priv']), $uid, (string) $p['pub_enc'], (string) $p['pub_sig']
+        ));
+        if ($n === false) {
+            return self::err('znk_db', 'Salvataggio non riuscito.', 500);
+        }
+        $r = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $t WHERE user_id = %d AND pub_enc = %s AND pub_sig = %s", $uid, (string) $p['pub_enc'], (string) $p['pub_sig']));
+        if (!$r) {
+            return self::err('znk_bad', 'Le chiavi pubbliche non corrispondono.', 409);
         }
         return self::keys_get($req, $ctx);
     }

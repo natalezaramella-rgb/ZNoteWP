@@ -89,13 +89,17 @@ export class Editor {
     el.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* */ }
   }
-  setMd(md) { this.md = md; this.el.innerHTML = mdToHtml(md); hydrate(this.el); }
+  // «norm»: il testo appena caricato riletto dall'editor. Può differire di poco dall'originale (spazi, a capo):
+  // finché non scrivi nulla non è una modifica, così uscendo non compare un finto «Modifiche non salvate».
+  setMd(md) { this.md = md; this.el.innerHTML = mdToHtml(md); hydrate(this.el); try { this.norm = this.getMd(); } catch (e) { this.norm = null; } }
   setReadonly(ro) { this.ro = ro; this.el.contentEditable = ro ? 'false' : 'true'; }
   getMd() { return htmlToMd(this.el); }
   emit() {
     if (this.ro) return;
     const md = this.getMd();
     if (md === this.md) return;
+    if (this.norm !== null && md === this.norm) return;
+    this.norm = null;
     this.md = md;
     this.o.onChange && this.o.onChange(md);
   }

@@ -16,6 +16,7 @@ import * as settings from './settings.js';
 import * as access from './access.js';
 import * as secrets from './secrets.js';
 import * as vault from './vault.js';
+import * as zlock from './zlock.js';
 import { importInbox } from './mailin.js';
 
 const root = document.getElementById('app');
@@ -146,7 +147,7 @@ async function enter({ readonly, fresh }) {
     // 1.7.0: un solo albero taccuino › sezione › gruppo › pagina › nota (prima: gruppo di sezioni › sezione).
     try { await migrateTree(); } catch (e) { console.warn('migrazione del taccuino', e); }
     importInbox().catch(e => console.warn(e));
-    vault.ensureKeys().catch(e => console.warn('chiavi secrets', e));
+    if (store.zOpen()) vault.ensureKeys().catch(e => console.warn('chiavi secrets', e));
   }
   started = true;
   buildScreens();
@@ -178,7 +179,7 @@ function startPolling() {
     try {
       const ok = await store.sync();
       if (ok && S.inbox) importInbox();
-      if (ok && app.R && app.R.view === 'vault') vault.refresh();
+      if (ok && app.R && app.R.view === 'vault' && store.zOpen()) vault.refresh();
       if (ok && app.readonly) { app.readonly = false; toast('Di nuovo online: puoi modificare le note.'); }
     } catch (e) { /* */ }
   }, 25000);
@@ -191,10 +192,11 @@ let lastAct = Date.now();
 let hiddenAt = 0;
 let lockT = null;
 function startAutolock() {
-  const bump = () => { lastAct = Date.now(); };
+  const bump = () => { lastAct = Date.now(); if (app.R && zlock.VIEWS.includes(app.R.view)) zlock.touch(); };
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, bump, { passive: true, capture: true }));
   clearInterval(lockT);
   lockT = setInterval(() => {
+    if (S.space) zCheck();
     if (!S.space || S.remembered) return;
     const m = store.settings().autolock ?? 5;
     if (m > 0 && Date.now() - lastAct > m * 60000) app.lock(false, { auto: true });
@@ -202,14 +204,37 @@ function startAutolock() {
 }
 document.addEventListener('visibilitychange', () => {
   if (!S.space) return;
+  if (!document.hidden) zCheck();
   const m = store.settings().autolock ?? 5;
   if (document.hidden) {
     hiddenAt = Date.now();
     notes.flush();
     tasks.flush();
     if (m === 0 && !S.remembered) setTimeout(() => { if (document.hidden) app.lock(false, { auto: true }); }, 1500);
+    if (S.zk && zlock.minutes() === 0) setTimeout(() => { if (document.hidden && !secrets.dirty() && !vault.dirty()) app.zrelock(); }, 1500);
   } else if (hiddenAt && m > 0 && !S.remembered && Date.now() - hiddenAt > m * 60000) app.lock(false, { auto: true });
 });
+
+// ---------- password dei segreti ----------
+const inZone = () => !!(app.R && zlock.VIEWS.includes(app.R.view));
+/** Scaduto il tempo dall'ultimo uso, la chiave dei segreti si dimentica (ma mai con modifiche non salvate aperte). */
+function zCheck(draw = true) {
+  if (!S.zk) return;
+  if (inZone() && (secrets.dirty() || vault.dirty())) return;
+  if (zlock.expired(inZone())) { zForget(); if (draw && started) render(); }
+}
+function zForget() {
+  if (!S.zk) return false;
+  access.flush();
+  secrets.forget();
+  vault.forget();
+  zlock.forget();
+  return true;
+}
+app.zrelock = async (ask = false) => {
+  if (ask && (secrets.dirty() || vault.dirty()) && !await confirmDialog('Modifiche non salvate', 'Chiudendo le sezioni protette perdi le modifiche non salvate.', { ok: 'Chiudi comunque', danger: true })) return;
+  if (zForget() && started) render();
+};
 
 app.lock = async (expired = false, { auto = false } = {}) => {
   if (!S.space) return;
@@ -251,6 +276,7 @@ function buildScreens() {
     <section class="screen" id="sVer" data-pane="sver"></section>
     <section class="screen" id="sSearch" data-pane="search"></section>
     <section class="screen" id="sSettings" data-pane="settings"></section>
+    <section class="screen" id="zLock" data-pane="zlock"></section>
     <section class="screen" id="sEmpty" data-pane="empty"><div class="empty" style="margin:auto"></div></section>`;
   for (const el of $$('[data-pane]', sc)) panes[el.dataset.pane] = el;
   $('#nav').hidden = false;
@@ -335,13 +361,21 @@ export function render() {
   if (!S.offline && offlineBar) offlineBar.remove();
 
   let showNav = true;
-  if (R.view !== 'access') access.renderDetail(null);
-  if (R.view !== 'vault') vault.renderDetail(null);
-  if (R.view !== 'secrets') { secrets.renderMain(null); secrets.renderVersion(null); }
+  // Password dei segreti: uscendo dalle sezioni con «Ogni volta», o a tempo scaduto, la chiave si dimentica.
+  if (S.zk) zCheck(false);
+  const zLocked = zlock.VIEWS.includes(R.view) && !store.zOpen();
+  if (!zLocked) zlock.resetPane(panes.zlock);
+  if (R.view !== 'access' || zLocked) access.renderDetail(null);
+  if (R.view !== 'vault' || zLocked) vault.renderDetail(null);
+  if (R.view !== 'secrets' || zLocked) { secrets.renderMain(null); secrets.renderVersion(null); }
   const fold = desk ? getFold() : {};
   if (!desk || !RAIL[R.view]) foldRail(null, []);
   const unfoldBtn = fold.list ? '<br><br><button class="btn ghost small" data-unfold="list">Mostra l\'elenco</button>' : '';
-  if (R.view === 'notes') {
+  if (zLocked) {
+    notes.renderPage(null); tasks.renderDetail(null);
+    if (desk) { foldRail(null, []); mainPane(panes.zlock, NAVW); } else setPane(panes.zlock, 'has-nav');
+    zlock.renderPane(panes.zlock, R.view);
+  } else if (R.view === 'notes') {
     // Un solo pannello ad albero; l'elenco compare solo per Preferiti, Recenti, etichette e Cestino.
     const special = String(R.section || '').includes(':');
     if (R.node && !store.alive(store.get(R.node))) R.node = null;
