@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.16.0
+Stable tag: 1.17.0
 License: GPLv2 or later
 
 Taccuino (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -103,6 +103,15 @@ Sincronizzazione nei due sensi di elenchi e attività con Google Tasks (titolo, 
 * La sincronizzazione avviene nel browser mentre l'app è aperta e sbloccata (ogni 3 minuti e dopo ogni modifica): il sito non vede le attività. Il token di rinnovo di Google è conservato cifrato tra i dati dell'utente; il sito lo inoltra a Google solo per rinnovare l'accesso, senza salvarlo.
 * Su Google gli elenchi sincronizzati sono in chiaro. Tag, stella, colori, ora, ripetizioni, allegati e disegni restano solo in ZNoteKeeper.
 * Conflitti: vince la modifica più recente; se le note cambiano da entrambe le parti si tengono tutti e due i testi. Ciò che viene eliminato da una parte va nel cestino dell'altra (o viene eliminato su Google), a meno che nel frattempo sia stato modificato: allora la modifica vince.
+
+== Accesso con Google ==
+
+Dalla 1.17.0.
+
+Utenti › ZNoteKeeper › Accesso con Google: accendi «Accedi con Google» sulla pagina di accesso (usa il client della scheda Google Tasks e lo stesso URI di reindirizzamento, niente da aggiungere in Google Cloud).
+Chi non ha un utente chiede l'accesso con il suo account Google: l'amministratore riceve un'email e approva o rifiuta. Solo all'approvazione viene creato l'utente WordPress (Sottoscrittore), abilitato a ZNoteKeeper, e la persona riceve l'invito.
+Agli accessi successivi la persona è riconosciuta dall'identificativo Google, non dall'email. Gli amministratori non possono entrare con Google; un utente esistente con la stessa email viene collegato solo per Gmail o domini Google Workspace.
+Google sostituisce solo l'accesso al sito: le note restano chiuse con la password scelta al primo sblocco (ed eventuale verifica in due passaggi).
 
 == Notifiche ==
 

@@ -37,6 +37,11 @@ class ZNK_GTasks
         return ZNK_App::url('google/');
     }
 
+    public static function client_secret()
+    {
+        return self::secret();
+    }
+
     private static function secret()
     {
         $c = self::settings();
@@ -126,6 +131,11 @@ class ZNK_GTasks
     /** Pagina di ritorno dal consenso di Google: passa codice e stato all'app e si chiude. */
     public static function route_callback()
     {
+        // Stesso URI di ritorno per l'accesso con Google: lo riconosce dallo stato.
+        if (ZNK_GLogin::is_login_state($_GET['state'] ?? '')) {
+            ZNK_GLogin::callback();
+            return;
+        }
         nocache_headers();
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: no-referrer');
