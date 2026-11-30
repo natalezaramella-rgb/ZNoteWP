@@ -98,13 +98,35 @@ function taskRow(t, opts = {}) {
     (d.atts || []).length ? `<span class="chip" title="Allegati">${ic('link')}${d.atts.length}</span>` : '',
     ...taskTagsOf(d).slice(0, 4).map(x => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" title="Mostra tutte le attività con #${esc(x)}">#${esc(x)}</button>`),
   ].join('');
-  const sel = app.desk && t.id === app.R.task;
+  const sel = app.desk && (app.R.task ? t.id === app.R.task : t.id === justAdded);
   return `<div class="task ${sub ? 'sub' : ''} ${t.completed ? 'done' : ''} ${sel ? 'sel' : ''} ${opts.drag ? 'can-drag' : ''}" data-id="${t.id}">
     ${opts.drag ? `<span class="handle" data-a="drag" aria-label="Trascina per spostare">${ic('drag')}</span>` : '<span></span>'}
     <button class="check needs-net" data-a="check" aria-label="${t.completed ? 'Segna da fare' : 'Completa'}"><span>${ic('check')}</span></button>
     <div class="body" data-a="open"><div class="t">${esc(title(t))}</div>${d.notes ? `<div class="n">${esc(mdText(d.notes).slice(0, 120))}</div>` : ''}${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     <button class="star needs-net ${d.star ? 'on' : ''}" data-a="star" aria-label="Speciale">${ic('star')}</button>
   </div>`;
+}
+
+// ---------- colori di sfondo degli elenchi ----------
+// Tinta di base; lo sfondo vero è un mix con il colore della superficie, così va bene nei due temi.
+const LANE_COLORS = [
+  ['', 'Nessuno'], ['#E5534B', 'Rosso'], ['#E8912D', 'Arancione'], ['#D9B42A', 'Giallo'], ['#3FA46A', 'Verde'],
+  ['#2AA198', 'Verde acqua'], ['#3B82F6', 'Blu'], ['#8B5CF6', 'Viola'], ['#E05BA6', 'Rosa'], ['#8A949E', 'Grigio'],
+];
+const laneColor = l => { const c = l && l.d && l.d.color; return LANE_COLORS.some(([x]) => x && x === c) ? c : ''; };
+async function pickLaneColor(id) {
+  const l = store.get(id);
+  if (!l) return;
+  const cur = laneColor(l);
+  const el = sheet(`<h3>Colore di sfondo di «${esc(title(l))}»</h3>
+    <div class="lane-colors" role="radiogroup" aria-label="Colore di sfondo">${LANE_COLORS.map(([c, n]) => `<button type="button" role="radio" aria-checked="${c === cur}" data-color="${c}" title="${n}" aria-label="${n}" style="${c ? `--lane:${c}` : ''}" class="${c ? '' : 'none'}"><span></span><small>${n}</small></button>`).join('')}</div>
+    <div class="row-end"><button class="btn ghost" data-close>Chiudi</button></div>`, { label: 'Colore di sfondo' });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-color]');
+    if (!b || !store.canWrite()) return;
+    store.update(id, d => { d.color = b.dataset.color || null; });
+    closeOverlay();
+  });
 }
 
 // ---------- colonna di sinistra: elenchi da mostrare, speciali, tag ----------
@@ -120,7 +142,7 @@ function sideHTML() {
     <button class="tnav" data-a="all" aria-current="${!filtering() && view !== 'cal'}">${ic('tasks')}Tutte le attività</button>
     <button class="tnav" data-a="f-star" aria-current="${F.star}">${ic('star')}Speciali${nStar ? `<span class="cnt">${nStar}</span>` : ''}</button>
     <div class="tsec">Elenchi</div>
-    ${ls.map(l => `<label class="tlrow" data-id="${l.id}"><input type="checkbox" data-vis="${l.id}" ${hid.has(l.id) ? '' : 'checked'} aria-label="Mostra «${esc(title(l))}»"><span class="nm">${esc(title(l))}</span><span class="cnt">${openCount(l.id) || ''}</span></label>`).join('')}
+    ${ls.map(l => `<label class="tlrow" data-id="${l.id}"><input type="checkbox" data-vis="${l.id}" ${hid.has(l.id) ? '' : 'checked'} aria-label="Mostra «${esc(title(l))}»"><span class="nm">${esc(title(l))}</span>${laneColor(l) ? `<span class="ldot" style="--lane:${laneColor(l)}"></span>` : ''}<span class="cnt">${openCount(l.id) || ''}</span></label>`).join('')}
     ${ls.length ? '' : '<p class="muted" style="padding:4px 12px;font-size:13px">Ancora nessun elenco.</p>'}
     <button class="tnav add needs-net" data-a="new-list">${ic('plus')}Crea nuovo elenco</button>
     <button class="tnav" data-a="cal" aria-current="${view === 'cal'}">${ic('cal')}Calendario</button>
@@ -172,6 +194,8 @@ let D = null;              // trascinamento in corso
 let pendingRender = false; // aggiornamenti arrivati durante il trascinamento
 let addOpen = null;        // colonna con il campo «Aggiungi» aperto
 let addJustOpened = false;
+let addPos = 'top';        // «Aggiungi» in cima o in fondo alla colonna
+let justAdded = null;      // ultima attività aggiunta: resta evidenziata anche senza dettaglio aperto
 let laneFocus = null;      // colonna da portare in vista al prossimo disegno
 const doneOpen = new Set();
 let findOpen = false;
@@ -202,7 +226,10 @@ function laneHTML(l, hidden) {
   const drag = !S.offline;
   const rowWithSubs = t => taskRow(t, { drag }) + subs(t.id).map(s => taskRow(s)).join('');
   const open = doneOpen.has(l.id);
-  return `<section class="lane" data-lane="${l.id}" aria-label="${esc(title(l))}">
+  const col = laneColor(l);
+  const addRow = pos => `<div class="lane-addrow"><span class="check"><span></span></span><input class="lane-in" data-lane-in="${l.id}" data-pos="${pos}" placeholder="Titolo" aria-label="Nuova attività in ${esc(title(l))}" enterkeyhint="done" autocomplete="off"></div>`;
+  const openTop = addOpen === l.id && addPos === 'top', openEnd = addOpen === l.id && addPos === 'end';
+  return `<section class="lane ${col ? 'tinted' : ''}" data-lane="${l.id}" aria-label="${esc(title(l))}" ${col ? `style="--lane:${col}"` : ''}>
     <header class="lane-h">
       <span class="handle lane-grab" data-a="lane-drag" aria-label="Trascina per spostare l'elenco" title="Trascina per spostare l'elenco">${ic('drag')}</span>
       <h3>${esc(title(l))}</h3>
@@ -210,12 +237,12 @@ function laneHTML(l, hidden) {
       <span class="cnt">${top.length || ''}</span>
       <button class="ib needs-net" data-a="list-menu" data-id="${l.id}" aria-label="Azioni elenco">${ic('more')}</button>
     </header>
-    <div class="lane-add needs-net">${addOpen === l.id
-      ? `<div class="lane-addrow"><span class="check"><span></span></span><input class="lane-in" data-lane-in="${l.id}" placeholder="Titolo" aria-label="Nuova attività in ${esc(title(l))}" enterkeyhint="done" autocomplete="off"></div>`
-      : `<button class="linkbtn" data-a="lane-add" data-id="${l.id}">${ic('plus', 'sm')}Aggiungi un'attività</button>`}</div>
+    <div class="lane-add needs-net">${openTop ? addRow('top')
+      : `<button class="linkbtn" data-a="lane-add" data-id="${l.id}" title="Aggiunge in cima">${ic('plus', 'sm')}Aggiungi un'attività</button>`}</div>
     ${SORTS[mode].bar ? `<div class="sortbar">${ic('sliders', 'sm')}${SORTS[mode].bar}</div>` : ''}
     <div class="lane-body" data-lanebody="${l.id}">
       ${top.length ? top.map(rowWithSubs).join('') : `<div class="lane-empty">${filtering() ? 'Nessuna attività da fare corrisponde.' : 'Nessuna attività da fare.'}</div>`}
+      <div class="lane-add end needs-net">${openEnd ? addRow('end') : `<button class="linkbtn" data-a="lane-add-end" data-id="${l.id}" title="Aggiunge in fondo">${ic('plus', 'sm')}Aggiungi attività</button>`}</div>
       ${done.length ? `<button class="donehead" data-a="toggle-done" data-id="${l.id}" aria-expanded="${open}">Completate (${done.length})${ic('chev')}</button>${open ? done.map(t => taskRow(t)).join('') : ''}` : ''}
     </div>
   </section>`;
@@ -312,11 +339,14 @@ function markLaneChip(el) {
   if (on) { const c = $('.lanechips', el); const r = on.getBoundingClientRect(), rc = c.getBoundingClientRect(); if (r.left < rc.left || r.right > rc.right) c.scrollLeft += r.left - rc.left - 16; }
 }
 
-function addInLane(listId, value) {
+function addInLane(listId, value, pos = 'top') {
   const t = value.trim();
   if (!t || !store.canWrite()) return;
   const tags = F.tag ? [F.tag] : [];
-  store.create('task', listId, { title: t, notes: '', star: F.star, starredAt: F.star ? Date.now() : null, due: null, repeat: { every: 'none' }, tags }, { first: true, plain: plainDue(null) });
+  const id = store.create('task', listId, { title: t, notes: '', star: F.star, starredAt: F.star ? Date.now() : null, due: null, repeat: { every: 'none' }, tags }, { first: pos !== 'end', plain: plainDue(null) });
+  // La nuova attività diventa quella selezionata; se il dettaglio è aperto, mostra lei.
+  justAdded = id;
+  if (app.desk && app.R.task) app.go({ task: id, list: listId });
 }
 
 function bindBoard(el) {
@@ -332,11 +362,12 @@ function bindBoard(el) {
     if (await sideAction(b)) return;
     if (calAction(b)) return;
     switch (b.dataset.a) {
-      case 'open': app.go({ view: 'tasks', task: id, list: lane ? lane.dataset.lane : app.R.list }); break;
+      case 'open': justAdded = null; app.go({ view: 'tasks', task: id, list: lane ? lane.dataset.lane : app.R.list }); break;
       case 'check': toggle(id); break;
       case 'star': if (store.canWrite()) store.update(id, d => { d.star = !d.star; d.starredAt = d.star ? Date.now() : null; }); break;
       case 'toggle-done': if (doneOpen.has(id)) doneOpen.delete(id); else doneOpen.add(id); app.render(); break;
-      case 'lane-add': addOpen = id; addJustOpened = true; app.render(); break;
+      case 'lane-add': addOpen = id; addPos = 'top'; addJustOpened = true; app.render(); break;
+      case 'lane-add-end': addOpen = id; addPos = 'end'; addJustOpened = true; app.render(); break;
       case 'list-menu': listMenu(id); break;
       case 'lane-jump': { const ln = $(`[data-lane="${id}"]`, el); if (ln) ln.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }); break; }
       case 'find': findOpen = !findOpen; el.classList.toggle('find-open', findOpen || filtering()); if (findOpen) $('#tFind', el).focus(); break;
@@ -352,7 +383,7 @@ function bindBoard(el) {
   el.addEventListener('keydown', e => {
     const inp = e.target.closest('[data-lane-in]');
     if (!inp) return;
-    if (e.key === 'Enter') { e.preventDefault(); addInLane(inp.dataset.laneIn, inp.value); inp.value = ''; }
+    if (e.key === 'Enter') { e.preventDefault(); addInLane(inp.dataset.laneIn, inp.value, inp.dataset.pos); inp.value = ''; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); addOpen = null; app.render(); }
   });
   el.addEventListener('focusout', e => {
@@ -360,7 +391,7 @@ function bindBoard(el) {
     if (!inp) return;
     setTimeout(() => {
       if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.laneIn) return;
-      if (inp.value.trim()) addInLane(inp.dataset.laneIn, inp.value);
+      if (inp.value.trim()) addInLane(inp.dataset.laneIn, inp.value, inp.dataset.pos);
       if (addOpen === inp.dataset.laneIn) { addOpen = null; app.render(); }
     }, 120);
   });
@@ -674,6 +705,7 @@ async function listMenu(id) {
     ...Object.entries(SORTS).map(([k, v]) => ({ label: v.label, value: 'sort:' + k })),
     { sep: true },
     { label: 'Rinomina elenco', value: 'rename', icon: 'pen' },
+    { label: 'Colore di sfondo', value: 'color', icon: 'hl' },
     { label: 'Elimina elenco', value: 'del', icon: 'trash', danger: true },
     { label: 'Sposta l\'elenco in prima posizione', value: 'first', icon: 'up', disabled: first && first.id === id },
     { label: hidden ? 'Mostra nella schermata' : 'Nascondi dalla schermata', value: 'hide', icon: 'panel' },
@@ -683,6 +715,7 @@ async function listMenu(id) {
   ], { current: 'sort:' + mode });
   if (!a || a === 'x') return;
   if (a === 'print') { printList(id); return; }
+  if (a === 'color') { pickLaneColor(id); return; }
   if (!store.canWrite()) return;
   if (a.startsWith('sort:')) store.update('settings', d => { d.sortTasks = d.sortTasks || {}; d.sortTasks[id] = a.slice(5); });
   if (a === 'rename') { const r = await promptDialog('Rinomina elenco', { label: 'Nome', value: title(l) }); if (r && r.value) store.update(id, d => { d.title = r.value; }); }
@@ -782,6 +815,8 @@ export function renderDetail(el, id) {
       <button class="ib" data-a="back" data-only="phone" aria-label="Indietro">${ic('back')}</button>
       ${app.R.from === 'search' ? `<button class="btn ghost small" data-only="desk" data-a="to-search" style="margin-left:8px">${ic('back', 'sm')}Risultati</button>` : ''}
       <div class="grow" style="padding-left:6px"><button class="chip list needs-net" data-a="move" id="dList"></button></div>
+      <button class="ib needs-net" data-a="to-top" aria-label="Sposta in cima" title="Sposta in cima">${ic('up')}</button>
+      <button class="ib needs-net" data-a="to-bottom" aria-label="Sposta in fondo" title="Sposta in fondo">${ic('down')}</button>
       <button class="ib needs-net" data-a="star" id="dStar" aria-label="Speciale">${ic('star')}</button>
       <button class="ib needs-net" data-a="del" aria-label="Elimina">${ic('trash')}</button>
       <button class="ib" data-a="close" data-only="desk" aria-label="Chiudi" title="Chiudi (Esc)">${ic('close')}</button>
@@ -913,6 +948,20 @@ function updateDetail(t) {
   $('#dDone', el).textContent = t.completed ? 'Segna come da fare' : 'Segna come completata';
 }
 
+// «Sposta in cima / in fondo»: tra le attività da fare dello stesso elenco (o della stessa attività madre).
+async function moveEnd(id, top) {
+  const t = store.get(id);
+  if (!t || !store.canWrite()) return;
+  const sibs = store.children(t.parent_id, 'task').filter(x => !x.completed && x.id !== id);
+  if (!sibs.length) return;
+  const sort = top ? sibs[0].sort - 1000 : sibs[sibs.length - 1].sort + 1000;
+  if ((top && t.sort < sibs[0].sort) || (!top && t.sort > sibs[sibs.length - 1].sort)) { toast(top ? 'È già in cima.' : 'È già in fondo.'); return; }
+  await store.batch([{ id, sort }]);
+  const l = listOf(t);
+  if (!isSub(t) && l && laneMode(store.settings(), l.id) !== 'manual') toast(`Fatto. L'elenco però è ordinato per «${SORTS[laneMode(store.settings(), l.id)].label.toLowerCase()}»: scegli «Ordine personale» dal menu ⋮ per vederlo.`);
+  else toast(top ? 'Spostata in cima' : 'Spostata in fondo');
+}
+
 async function setDue(id, patch) {
   if (!store.canWrite()) return;
   const t = store.get(id);
@@ -929,6 +978,7 @@ async function onDetailClick(e, id) {
   switch (b.dataset.a) {
     case 'back': history.state && history.state.znk ? history.back() : app.go({ task: null }); break;
     case 'close': app.go({ task: null }); break;
+    case 'to-top': case 'to-bottom': moveEnd(id, b.dataset.a === 'to-top'); break;
     case 'tag-rm': if (store.canWrite()) store.update(id, d => { d.tags = (d.tags || []).filter(x => x !== b.dataset.tag); }); break;
     case 'to-search': app.go({ view: 'search', task: null, from: null }); break;
     case 'star': if (store.canWrite()) store.update(id, d => { d.star = !d.star; d.starredAt = d.star ? Date.now() : null; }); break;
