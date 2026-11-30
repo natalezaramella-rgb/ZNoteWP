@@ -69,6 +69,8 @@ async function tryPassword(password, c = cfg()) {
   const d = await C.deriveSecret(password, c.kdf.salt, c.kdf.iter);
   return unwrap(d.kek, c.pw);
 }
+/** Vero se è la password dei segreti (estensione Chrome, 1.23.0). */
+export async function checkPassword(password) { try { await tryPassword(password); return true; } catch (e) { return false; } }
 async function tryCode(code, c = cfg()) {
   const d = await C.deriveSecret(C.normCode(code), c.rc.salt, c.rc.iter);
   return unwrap(d.kek, c.rc);

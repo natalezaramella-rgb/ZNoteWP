@@ -59,8 +59,8 @@ class ZNK_Auth
         $s = self::header($r, 'x_znk_session');
         $dev = $ctx['device'];
         if (!empty($dev->scope)) {
-            // Il widget Android ha solo le sue chiamate (ZNK_Widget): niente sessioni di sblocco.
-            return new WP_Error('znk_scope', 'Questo collegamento vale solo per il widget.', ['status' => 403]);
+            // Widget Android ed estensione Chrome hanno solo le loro chiamate (ZNK_Widget, ZNK_Ext): niente sessioni di sblocco.
+            return new WP_Error('znk_scope', 'Questo collegamento vale solo per il widget o per l\'estensione.', ['status' => 403]);
         }
         if ($s === '' || empty($dev->session_hash) || !hash_equals($dev->session_hash, ZNK_Secret::hash($s))) {
             return new WP_Error('znk_locked', 'App bloccata: sblocca di nuovo.', ['status' => 401]);

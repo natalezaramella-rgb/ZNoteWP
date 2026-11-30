@@ -36,7 +36,7 @@ class ZNK_REST
                         return $ctx;
                     }
                     if (!empty($ctx['device']->scope)) {
-                        return self::err('znk_scope', 'Questo collegamento vale solo per il widget.', 403);
+                        return self::err('znk_scope', 'Questo collegamento vale solo per il widget o per l\'estensione.', 403);
                     }
                     return call_user_func($cb, $req, $ctx);
                 }
@@ -605,6 +605,7 @@ class ZNK_REST
                 'remember' => !empty($r->rem_hash),
                 'push' => !empty($r->push_endpoint),
                 'widget' => $r->scope === 'widget',
+                'ext' => $r->scope === 'ext',
                 'current' => (int) $r->id === (int) $ctx['device']->id,
             ];
         }

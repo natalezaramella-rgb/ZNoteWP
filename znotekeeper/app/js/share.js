@@ -41,6 +41,13 @@ export async function rewrapPriv(space, fromZk, toZk, row) {
   return { pub_enc: row.pub_enc, pub_sig: row.pub_sig, priv: await sealPriv(space, toZk, secret) };
 }
 
+/** Le chiavi private in chiaro, solo per consegnarle chiuse all'estensione Chrome (1.23.0). */
+export async function exportUserSecret(space, row, zk = null) {
+  const { secret } = await openPriv(space, zk, row.priv);
+  if (secret.pub_enc !== row.pub_enc || secret.pub_sig !== row.pub_sig) throw new Error('Le chiavi pubbliche sul sito non corrispondono alle tue.');
+  return secret;
+}
+
 export async function newUserKeys(space, zk = null) {
   const e = await subtle.generateKey(ECDH, true, ['deriveBits']);
   const s = await subtle.generateKey(ECDSA, true, ['sign', 'verify']);

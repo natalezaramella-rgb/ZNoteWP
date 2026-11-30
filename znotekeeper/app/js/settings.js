@@ -14,6 +14,9 @@ import { unb64, b64, rand, aesEnc } from './crypto.js';
 import { scheduleLocalReminders } from './tasks.js';
 import * as Z from './zlock.js';
 import * as G from './gtasks.js';
+import * as V from './vault.js';
+import * as K from './share.js';
+import { deriveSecret, PW_ITER } from './crypto.js';
 
 let mailInfo = null;
 let local = { pin: false, bio: false, bioOk: false };
@@ -107,6 +110,7 @@ function paint(el) {
         ${app.standalone() ? row('phone', 'App installata', 'Stai usando ZNoteKeeper come app.') :
           row('phone', 'Installa ZNoteKeeper', app.canInstall ? 'Finestra propria, icona nel menu Start o nella Home, apertura anche offline.' : isIOS ? 'In Safari: tocca Condividi, poi «Aggiungi alla schermata Home». Serve anche per ricevere i promemoria.' : 'Dal menu del browser: «Installa app» (Chrome, Edge) oppure l\'icona di installazione nella barra degli indirizzi.', app.canInstall ? btn('install', 'Installa', 'primary') : '')}
         ${row('check', 'Widget Android delle attività', 'Le tue attività sulla schermata Home del telefono, come il widget di Google Tasks: le vedi, le spunti e ne aggiungi di nuove. Prima scarica e installa l\'app (Android chiede di consentire l\'installazione da questa fonte), poi tocca «Collega» da questo telefono.', `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><a class="btn ghost small" href="${esc(CFG.assets)}widget/znotekeeper-widget.apk" download="ZNoteKeeper-widget.apk">Scarica app</a>${btn('widget-pair', 'Collega', 'primary needs-net')}</div>`)}
+        ${row('key', 'Estensione Chrome per le password', 'Usa «I miei secrets» come gestore di password di Chrome (o Edge) al posto di quello di Google: sui siti salvati propone utente e password e li compila, e ti chiede se salvare quelli nuovi. Scarica lo zip, estrailo in una cartella, apri chrome://extensions, attiva «Modalità sviluppatore» e scegli «Carica estensione non pacchettizzata». Poi tocca «Collega».', `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><a class="btn ghost small" href="${esc(CFG.assets)}ext/znotekeeper-password.zip" download="ZNoteKeeper-password-chrome.zip">Scarica estensione</a>${btn('ext-pair', 'Collega', 'primary needs-net')}</div>`)}
         ${row('bell', 'Promemoria delle scadenze', 'Con l\'app aperta il promemoria mostra il titolo; quando è chiusa arriva un avviso generico «Hai un\'attività in scadenza», perché il sito non può leggere i titoli.', sw('notif', notifOn, 'Promemoria', 'class="needs-net"'))}
         ${row('sliders', 'Aspetto', '', `<select id="theme"><option value="auto" ${theme === 'auto' ? 'selected' : ''}>Come il sistema</option><option value="light" ${theme === 'light' ? 'selected' : ''}>Chiaro</option><option value="dark" ${theme === 'dark' ? 'selected' : ''}>Scuro</option></select>`)}
         ${app.desk ? row('', 'Scorciatoie da tastiera', 'Ctrl+K cerca · Alt+N nuova pagina · Alt+T nuova attività · Alt+1…7 cambia sezione · Ctrl+S salva i segreti · Ctrl+Maiusc+L blocca · Ctrl+\\ nasconde i pannelli · nel testo: Ctrl+B, Ctrl+I, Ctrl+K link, Tab rientro') : ''}
@@ -258,6 +262,7 @@ async function onClick(e) {
       case 'mfa': await manageMfa(L.askPassword); S.me = await api('GET', 'me'); paint(el); break;
       case 'devices': devices(); break;
       case 'widget-pair': await widgetPair(); break;
+      case 'ext-pair': await extPair(); break;
       case 'change-pw': L.changePassword(); break;
       case 'backup': exportBackup(); break;
       case 'restore': restoreBackup(); break;
@@ -309,12 +314,74 @@ async function widgetPair() {
   });
 }
 
+/** Chiede (e controlla) la password che aprirà l'estensione: quella dei segreti se è attiva, altrimenti quella delle note. */
+function askExtPassword() {
+  if (!store.zActive()) return L.askPassword('Collega l\'estensione Chrome', 'L\'estensione si aprirà con la password delle note. Inseriscila per confermare.');
+  return new Promise(res => {
+    let done = false;
+    const el = sheet(`<h3>Collega l'estensione Chrome</h3><p class="muted">L'estensione si aprirà con la password dei segreti. Inseriscila per confermare.</p>
+      <form><input class="field-in" type="password" autocomplete="off" placeholder="Password dei segreti" aria-label="Password dei segreti">
+      <div class="err"></div><div class="row-end"><button type="button" class="btn ghost" data-close>Annulla</button><button class="btn primary">Conferma</button></div></form>`,
+    { onClose: () => { if (!done) res(null); } });
+    const f = $('form', el);
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const password = $('input', el).value;
+      if (!password) return;
+      f.classList.add('busy');
+      if (await Z.checkPassword(password)) { done = true; closeOverlay(); res({ password, auth: '' }); return; }
+      $('.err', el).textContent = 'Password dei segreti errata.';
+      f.classList.remove('busy');
+    });
+  });
+}
+
+/**
+ * Collega l'estensione Chrome (1.23.0). All'estensione vanno solo le chiavi di «I miei secrets» (non la chiave
+ * dello spazio), chiuse con una chiave ricavata dalla password e poi con una chiave di passaggio casuale che sta
+ * solo nel codice. Il sito tiene il pacchetto 15 minuti e lo consegna una volta.
+ */
+async function extPair() {
+  if (!store.zOpen()) { toast('Apri prima «I miei secrets» con la password dei segreti, poi torna qui.'); app.go({ view: 'vault' }); return; }
+  try { await V.ensureKeys(); } catch (e) { toast(e.message); return; }
+  const p = await askExtPassword();
+  if (!p) return;
+  toast('Preparo il codice di collegamento…');
+  try {
+    const row = await api('GET', 'vault/keys');
+    const sec = await K.exportUserSecret(S.space, row.keys, store.zActive() ? S.zk : null);
+    const te = new TextEncoder();
+    const salt = b64(rand(16));
+    const d = await deriveSecret(p.password, salt, PW_ITER);
+    const local = await aesEnc(d.kek, te.encode(JSON.stringify({ v: 1, uid: row.uid, e: sec.e, s: sec.s, pub_enc: sec.pub_enc, pub_sig: sec.pub_sig })), 'znk-ext-keys');
+    const kRaw = rand(32);
+    const k = await crypto.subtle.importKey('raw', kRaw, { name: 'AES-GCM' }, false, ['encrypt']);
+    const wrapped = await aesEnc(k, te.encode(JSON.stringify({ v: 1, local, kdf: { salt, iter: PW_ITER }, zl: store.zActive() })), 'znk-ext');
+    const ua = navigator.userAgent;
+    const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : 'browser';
+    const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '';
+    const r = await api('POST', 'ext/pair', { auth: p.auth || '', wrapped, name: br + (os ? ' su ' + os : '') });
+    const abs = u => new URL(u, location.href).href;
+    const json = JSON.stringify({ r: abs(CFG.rest), a: abs(CFG.app), n: CFG.site || '', t: r.token, k: b64(kRaw) });
+    const code = 'ZNK1.' + b64(te.encode(json)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const el = sheet(`<h3>Collega l'estensione</h3>
+      <p class="muted">1. Tocca «Copia codice».<br>2. In Chrome apri l'estensione <b>ZNoteKeeper Password</b> (icona del puzzle in alto a destra, poi la Z) e incolla il codice.<br>3. Inserisci la password ${store.zActive() ? 'dei segreti' : 'delle note'} per completare.</p>
+      <p class="muted">Il codice vale <b>15 minuti</b> e una volta sola. Non condividerlo.</p>
+      <textarea class="field-in" readonly rows="3" style="font-family:monospace;font-size:11px;word-break:break-all" aria-label="Codice di collegamento">${esc(code)}</textarea>
+      <p class="hint">Per usarla al posto di Google: in Chrome apri Impostazioni › Compilazione automatica › Gestore delle password e spegni «Offri di salvare le password» e «Accedi automaticamente». Se un giorno cambi la password, ricollega l'estensione.</p>
+      <div class="row-end"><button class="btn ghost" data-close>Chiudi</button><button class="btn primary" data-a="copy">Copia codice</button></div>`);
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-a=copy]')) navigator.clipboard.writeText(code).then(() => toast('Codice copiato.'), () => toast('Copia non riuscita: seleziona il codice e copialo a mano.'));
+    });
+  } catch (e) { toast(e.message); }
+}
+
 async function devices() {
   const p = await L.askPassword('Dispositivi collegati');
   if (!p) return;
   const list = await api('GET', 'devices');
   const el = sheet(`<h3>Dispositivi collegati</h3><p class="muted">Ogni dispositivo resta collegato per 180 giorni dall'ultimo uso.</p>
-    ${list.map(d => `<div class="ver"><div class="grow"><b>${esc(d.name)}</b>${d.current ? ' <span class="chip tag">questo</span>' : ''}<div class="path">Ultimo uso ${esc(fmtWhen(d.last_seen))} · collegato ${esc(fmtWhen(d.created))}${d.pin ? ' · PIN' : ''}${d.remember ? ' · ricordato' : ''}${d.push ? ' · promemoria' : ''}${d.widget ? ' · solo attività' : ''}</div></div>
+    ${list.map(d => `<div class="ver"><div class="grow"><b>${esc(d.name)}</b>${d.current ? ' <span class="chip tag">questo</span>' : ''}<div class="path">Ultimo uso ${esc(fmtWhen(d.last_seen))} · collegato ${esc(fmtWhen(d.created))}${d.pin ? ' · PIN' : ''}${d.remember ? ' · ricordato' : ''}${d.push ? ' · promemoria' : ''}${d.widget ? ' · solo attività' : ''}${d.ext ? ' · solo I miei secrets' : ''}</div></div>
       ${d.current ? '' : `<button class="btn ghost small" data-dev="${d.id}">Scollega</button>`}</div>`).join('')}
     <div class="row-end"><button class="btn primary" data-close>Fatto</button></div>`);
   el.addEventListener('click', async e => {

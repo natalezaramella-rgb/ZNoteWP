@@ -1,0 +1,31 @@
+ZNoteKeeper Password - estensione per Chrome (ed Edge)
+=====================================================
+
+Usa «I miei secrets» di ZNoteKeeper come gestore di password del browser.
+
+INSTALLAZIONE (una volta)
+1. Estrai questo zip in una cartella che non cancellerai (per esempio Documenti\ZNoteKeeper-password).
+2. In Chrome apri chrome://extensions (in Edge: edge://extensions).
+3. Attiva «Modalità sviluppatore» (in alto a destra).
+4. Scegli «Carica estensione non pacchettizzata» e seleziona la cartella ZNoteKeeper-password.
+5. Fissa l'icona: puzzle in alto a destra › puntina accanto a ZNoteKeeper Password.
+
+COLLEGAMENTO
+1. Apri ZNoteKeeper › Impostazioni › App sul telefono e sul PC › Estensione Chrome › «Collega».
+2. Copia il codice, apri l'estensione e incollalo.
+3. Inserisci la password (dei segreti, se l'hai attivata; altrimenti quella delle note).
+
+USO AL POSTO DI GOOGLE
+Impostazioni di Chrome › Compilazione automatica › Gestore delle password › spegni
+«Offri di salvare le password» e «Accedi automaticamente».
+
+AGGIORNARE
+Scarica lo zip nuovo da ZNoteKeeper, estrailo sopra la stessa cartella e in chrome://extensions
+premi il pulsante di ricarica dell'estensione. Il collegamento resta.
+
+SICUREZZA
+- L'estensione riceve solo le chiavi di «I miei secrets»: non legge note, attività, foglio segreto o clienti.
+- Sul computer resta tutto cifrato con la tua password; aperto solo in memoria fino al blocco
+  (dopo il tempo scelto nelle impostazioni dell'estensione, e sempre alla chiusura di Chrome).
+- Compila solo dopo un tuo clic e solo sul sito a cui appartiene la voce; mai su pagine http.
+- Si scollega dall'estensione stessa o da ZNoteKeeper › Impostazioni › Dispositivi collegati.
