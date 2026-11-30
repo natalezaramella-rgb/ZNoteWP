@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.15.0
+Stable tag: 1.16.0
 License: GPLv2 or later
 
 Taccuino (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -108,6 +108,14 @@ Sincronizzazione nei due sensi di elenchi e attività con Google Tasks (titolo, 
 
 Le notifiche push dei promemoria sono senza contenuto ("Hai un'attività in scadenza"): il sito non conosce i titoli.
 Su iPhone servono iOS 16.4+ e l'app installata nella schermata Home.
+
+== Progetti ==
+
+Sezione «Progetti» (dalla 1.16.0): ogni progetto ha titolo, descrizione, tecnologia, tag e un elenco di note e idee
+(idea, nota o cosa da fare, con dettagli in Markdown). I campi aggiunti dal menu ⋮ («Nuovo campo…») valgono per tutti
+i progetti e si usano nei filtri. Vista Elenco o Kanban con una colonna per ogni valore di Stato (o di un altro campo
+a scelta); trascinando una scheda cambia lo stato. Progetti, note e definizione dei campi sono cifrati nel browser come
+il resto dei dati.
 
 == Disinstallazione ==
 
