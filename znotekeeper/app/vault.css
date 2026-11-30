@@ -55,3 +55,6 @@
 .vsh-fp{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
 .vsh.bad .vsh-fp{color:var(--danger);font-weight:700}
 .vsh .sel{flex:none;width:150px}
+/* Guida all'importazione da Google (1.24.0) */
+.ghelp{margin:10px 0 4px;padding-left:20px;display:flex;flex-direction:column;gap:10px;line-height:1.45}
+.ghelp code{font-family:var(--f-mono,monospace);font-size:.92em;background:var(--chip,rgba(127,127,127,.15));padding:1px 5px;border-radius:5px;word-break:break-all}

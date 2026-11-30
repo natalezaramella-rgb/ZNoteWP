@@ -286,6 +286,7 @@ function treeHTML() {
       ${tags.length ? `<hr><div class="vhead">Tag</div><div class="vtags">${tags.map(([t, c]) => `<button class="chip list" data-v="scope" data-id="t:${esc(t)}" aria-current="${cur === 't:' + t}">#${esc(t)} <small>${c}</small></button>`).join('')}</div>` : ''}
       <hr>
       ${q('trash', 'trash', 'Cestino')}
+      <button class="quick needs-net" data-v="gimport">${ic('upload')}Importa da Google</button>
       <button class="quick" data-v="myfp">${ic('shield')}Il mio codice di sicurezza</button>
     </div>`;
 }
@@ -297,6 +298,7 @@ async function onTreeClick(e) {
     case 'newfolder': closeOverlay(); newFolder(scope().startsWith('f:') ? scope().slice(2) : null); break;
     case 'fmenu': folderMenu(b.dataset.id); break;
     case 'myfp': myFpDialog(); break;
+    case 'gimport': closeOverlay(); importGoogle(); break;
   }
 }
 export function renderTree(el) {
@@ -333,6 +335,120 @@ async function folderMenu(id) {
     else app.render();
   }
 }
+// ---------- importazione dal gestore di password di Google (1.24.0) ----------
+/** CSV con virgolette e a capo dentro i campi (RFC 4180). */
+export function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let f = '';
+  let q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(x => x !== '')) rows.push(row); row = []; }
+    else f += c;
+  }
+  row.push(f);
+  if (row.some(x => x !== '')) rows.push(row);
+  return rows;
+}
+/** Righe dell'esportazione di Chrome/Google: name, url, username, password, note. */
+export function googleRows(text) {
+  const rows = parseCSV(text);
+  if (!rows.length) return [];
+  const h = rows[0].map(x => x.trim().toLowerCase());
+  const col = (...names) => { for (const n of names) { const i = h.indexOf(n); if (i >= 0) return i; } return -1; };
+  const iN = col('name', 'title', 'nome'); const iU = col('url', 'origin', 'login_uri', 'indirizzo');
+  const iL = col('username', 'login', 'user', 'login_username', 'nome utente'); const iP = col('password', 'login_password');
+  const iT = col('note', 'notes', 'nota');
+  if (iP < 0 || (iU < 0 && iN < 0)) throw new Error('Il file non sembra un\'esportazione delle password di Chrome o Google (mancano le colonne url e password).');
+  const g = (r, i) => (i >= 0 && r[i] !== undefined ? String(r[i]) : '');
+  return rows.slice(1).map(r => ({ name: g(r, iN).trim(), url: g(r, iU).trim(), user: g(r, iL), pw: g(r, iP), note: g(r, iT) })).filter(r => r.pw || r.user);
+}
+function pickFile() {
+  return new Promise(res => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.csv,text/csv';
+    inp.addEventListener('change', () => res(inp.files[0] || null));
+    inp.click();
+  });
+}
+/** Guida passo passo: come esportare da Google e importare qui. */
+function importHelp() {
+  return new Promise(res => {
+    let done = false;
+    const el = sheet(`<h3>Importa le password di Google</h3>
+      <p class="muted">Chrome non lascia leggere le sue password a nessun'altra app: si esportano in un file e si importano qui, una volta sola.</p>
+      <ol class="ghelp">
+        <li><b>Esporta da Chrome sul PC.</b> Apri Chrome, scrivi nella barra degli indirizzi <code>chrome://password-manager/settings</code> e premi Invio. Alla voce «Esporta password» tocca <b>Scarica file</b> e conferma con la password di Windows (o l'impronta). Si scarica <i>Chrome Passwords.csv</i>.</li>
+        <li><b>In alternativa dal telefono o da un altro browser:</b> apri <code>passwords.google.com</code>, entra con il tuo account Google, tocca l'ingranaggio (Impostazioni) › <b>Esporta password</b>.</li>
+        <li><b>Importa qui.</b> Tocca «Scegli il file» qui sotto e seleziona il CSV. Ogni password diventa una voce cifrata nella cartella <b>«Importate da Google»</b>; quelle già presenti (stesso sito, utente e password) vengono saltate. Puoi ripetere l'importazione senza creare doppioni.</li>
+        <li><b>Cancella il CSV</b> subito dopo, e svuota il cestino: contiene tutte le password in chiaro.</li>
+        <li><b>Spegni il gestore di Google</b> se userai l'estensione ZNoteKeeper Password: Chrome › Impostazioni › Compilazione automatica › Gestore delle password › spegni «Offri di salvare le password» e «Accedi automaticamente». Quando sei sicuro che qui c'è tutto, puoi anche eliminare le password da Google.</li>
+      </ol>
+      <div class="row-end"><button class="btn ghost" data-close>Chiudi</button><button class="btn primary" data-gi="go">${ic('upload')}Scegli il file</button></div>`, { label: 'Importa le password di Google', onClose: () => { if (!done) res(false); } });
+    el.addEventListener('click', e => { if (e.target.closest('[data-gi=go]')) { done = true; closeOverlay(); res(true); } });
+  });
+}
+async function importGoogle() {
+  if (!store.canWrite()) return;
+  const go = await importHelp();
+  if (!go) return;
+  const file = await pickFile();
+  if (!file) return;
+  let rows;
+  try { rows = googleRows(await file.text()); } catch (e) { toastErr(e); return; }
+  if (!rows.length) { toast('Nel file non ci sono password da importare.'); return; }
+  let keys;
+  try { keys = await ensureKeys(); await refresh(true); } catch (e) { toastErr(e); return; }
+  const sig = (u, user, pw) => `${hostOf(u)}|${user}|${pw}`;
+  const have = new Set([...V.entries.values()].filter(e => e.d && !e.row.trashed_at).map(e => sig(e.d.url || '', e.d.user || '', e.d.pw || '')));
+  const todo = [];
+  for (const r of rows) {
+    const k = sig(r.url, r.user, r.pw);
+    if (have.has(k)) continue;
+    have.add(k);
+    todo.push(r);
+  }
+  const skip = rows.length - todo.length;
+  if (!todo.length) { toast(`Tutte le ${rows.length} password del file sono già in «I miei secrets».`); return; }
+  if (!await confirmDialog('Importare?', `Nel file ci sono ${rows.length} password: ne importo <b>${todo.length}</b>${skip ? (skip === 1 ? ', 1 è già presente e la salto' : `, ${skip} sono già presenti e le salto`) : ''}.`, { ok: `Importa ${todo.length}` })) return;
+  let folder = folders().find(f => f.d.name === 'Importate da Google');
+  const folderId = folder ? folder.id : store.create(FOLDER, null, { name: 'Importate da Google' });
+  const el = sheet(`<h3>Importazione in corso</h3><p class="muted" id="giP">0 di ${todo.length}</p><div class="meter"><i id="giM" style="width:0"></i></div>`, { label: 'Importazione' });
+  let ok = 0; const bad = [];
+  for (const r of todo) {
+    const id = uuid();
+    const key = K.newEntryKey();
+    const d = { title: r.name || hostOf(r.url) || 'Senza titolo', user: r.user, pw: r.pw, url: r.url, notes: r.note, tags: [], fields: [], hist: [] };
+    try {
+      await api('PUT', `vault/${encodeURIComponent(id)}`, {
+        kv: 1,
+        data: await K.sealEntry(key, keys, id, 1, 1, d),
+        wrapped: await K.wrapFor(key, keys.pub_enc, K.wrapCtx(id, keys.uid, 1)),
+        acl: await K.signAcl(keys, id, 1, { [keys.uid]: 'owner' }),
+        folder_id: folderId,
+      }, { quiet: true });
+      ok++;
+    } catch (e) { bad.push(d.title + ': ' + e.message); if (isOffline(e)) break; }
+    const n = ok + bad.length;
+    const pEl = $('#giP', el); if (pEl) pEl.textContent = `${n} di ${todo.length}`;
+    const mEl = $('#giM', el); if (mEl) mEl.style.width = Math.round(n * 100 / todo.length) + '%';
+  }
+  closeOverlay();
+  await refresh(true);
+  app.go({ view: 'vault', vscope: 'f:' + folderId, vent: null });
+  sheet(`<h3>Importazione finita</h3>
+    <p>Importate <b>${ok}</b> password nella cartella «Importate da Google»${skip ? (skip === 1 ? ', 1 era già presente' : `, ${skip} erano già presenti`) : ''}${bad.length ? `, <b>${bad.length}</b> non riuscite` : ''}.</p>
+    ${bad.length ? `<p class="muted" style="font-size:12px">${bad.slice(0, 10).map(esc).join('<br>')}</p>` : ''}
+    <p class="ok"><b>Ora cancella il file CSV</b> (e svuota il cestino del computer): contiene tutte le password in chiaro.</p>
+    <div class="row-end"><button class="btn primary" data-close>Fatto</button></div>`, { label: 'Importazione finita' });
+}
+
 async function myFpDialog() {
   try { await ensureKeys(); } catch (e) { toastErr(e); return; }
   sheet(`<h3>Il tuo codice di sicurezza</h3>
