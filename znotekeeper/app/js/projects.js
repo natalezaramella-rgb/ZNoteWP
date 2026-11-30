@@ -10,6 +10,8 @@ import { Editor, toolbarHTML } from './editor.js';
 import { mdText, normTag } from './md.js';
 import { uuid } from './crypto.js';
 import { drawFor, openRef } from './notes.js';
+import { tc, pickTagColor, manageTagColors, PALETTE, colorCss } from './tagcolor.js';
+import { taskTagCounts } from './tasks.js';
 
 // ---------- dati ----------
 const TYPES = { testo: 'Testo', numero: 'Numero', data: 'Data', link: 'Link', scelta: 'Scelta', gruppo: 'Gruppo (solo titolo)' };
@@ -21,8 +23,8 @@ const COLORS = [['', 'Nessuno'], ['#E5534B', 'Rosso'], ['#E8912D', 'Arancione'],
 const AUTO_KEYS = ['s4', 's2', 's1', 'muted', 's3', 's5', 's6'];
 const OPT_COLORS = AUTO_KEYS.map(k => `var(--${k})`);
 // Colori scelti per gli stati: chiavi legate al tema, così restano leggibili sia in chiaro sia in scuro.
-const ST_COLORS = [['s4', 'Viola'], ['s3', 'Blu'], ['s6', 'Verde acqua'], ['s2', 'Verde'], ['yellow', 'Giallo'], ['s1', 'Arancione'], ['red', 'Rosso'], ['s5', 'Rosa'], ['muted', 'Grigio']];
-const stCss = k => k === 'red' ? 'var(--st-red,#D9443A)' : k === 'yellow' ? 'var(--st-yellow,#B8900A)' : /^(s[1-6]|muted)$/.test(k) ? `var(--${k})` : '';
+const ST_COLORS = PALETTE;
+const stCss = colorCss;
 
 const title = p => (p && p.d && p.d.title) || 'Senza titolo';
 const projects = () => store.all('project').sort(store.bySort);
@@ -89,6 +91,7 @@ function fieldText(f, v) {
 }
 const safeUrl = v => { const s = String(v || '').trim(); if (!s) return ''; const u = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s; return /^https?:\/\//i.test(u) ? u : ''; };
 
+const allTags = () => { const m = new Map(tagCounts()); for (const [t, n] of taskTagCounts({ all: true })) m.set(t, (m.get(t) || 0) + n); return [...m]; };
 export function tagCounts() {
   const m = new Map();
   for (const p of projects()) for (const t of p.d.tags || []) m.set(t, (m.get(t) || 0) + 1);
@@ -135,7 +138,7 @@ function setView(v) {
 // ---------- colonna dell'elenco (PC) / schermata principale (telefono) ----------
 function activeHTML() {
   const fs = fields();
-  const out = F.tags.map(t => `<button class="chip tag on" data-a="untag" data-tag="${esc(t)}">#${esc(t)} ${ic('close')}</button>`);
+  const out = F.tags.map(t => `<button class="chip tag on" data-a="untag" data-tag="${esc(t)}"${tc(t)}>#${esc(t)} ${ic('close')}</button>`);
   for (const [k, v] of Object.entries(F.ff)) {
     if (!v) continue;
     const n = (fs.find(f => f.id === k) || {}).name;
@@ -163,7 +166,7 @@ function rowHTML(p) {
   return `<button class="prow ${sel}" data-a="open" data-id="${p.id}">
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${chipFor(lf, st)}</span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
-    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag">#${esc(t)}</span>`).join('')}</span>` : ''}
+    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
   </button>`;
 }
 
@@ -197,7 +200,8 @@ export function renderSide(el) {
   const fi = $('#pFind', el);
   if (document.activeElement !== fi && fi.value !== F.q) fi.value = F.q;
   const tags = tagCounts();
-  $('.ptags', el).innerHTML = tags.map(([t, n]) => `<button class="chip tag ${F.tags.includes(t) ? 'on' : ''}" data-a="tag" data-tag="${esc(t)}" aria-pressed="${F.tags.includes(t)}">#${esc(t)} <span class="n">${n}</span></button>`).join('');
+  $('.ptags', el).innerHTML = tags.map(([t, n]) => `<button class="chip tag ${F.tags.includes(t) ? 'on' : ''}" data-a="tag" data-tag="${esc(t)}" aria-pressed="${F.tags.includes(t)}"${tc(t)}>#${esc(t)} <span class="n">${n}</span></button>`).join('')
+    + '<button class="linkbtn tcbtn needs-net" data-a="tagcolors" title="Colori dei tag">Colori</button>';
   $('.ptags', el).hidden = !tags.length;
   const nf = Object.values(F.ff).filter(Boolean).length;
   const tb = $('[data-a=ftoggle]', el);
@@ -259,6 +263,7 @@ function commonAction(b, el) {
     case 'view': setView(b.dataset.v); return true;
     case 'lock': app.lock(); return true;
     case 'tag': setF({ tags: F.tags.includes(b.dataset.tag) ? F.tags.filter(x => x !== b.dataset.tag) : [...F.tags, b.dataset.tag] }); return true;
+    case 'tagcolors': manageTagColors(allTags()); return true;
     case 'untag': setF({ tags: F.tags.filter(x => x !== b.dataset.tag) }); return true;
     case 'unff': { const ff = { ...F.ff }; delete ff[b.dataset.k]; setF({ ff }); return true; }
     case 'clear': { const fi = $('#pFind'); if (fi) fi.value = ''; setF({ q: '', tags: [], ff: {} }); return true; }
@@ -283,7 +288,7 @@ function cardHTML(p, lf) {
     <span class="handle pgrab" data-a="drag" aria-label="Trascina per cambiare ${esc(lf.name.toLowerCase())}">${ic('drag')}</span>
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span></span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
-    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag">#${esc(t)}</span>`).join('')}</span>` : ''}
+    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
     <span class="pfoot">${n.length ? `<span title="Note e idee">${ic('bulb', 'sm')}${n.length}</span>` : ''}${extra.map(x => `<span title="${esc(x.name)}">${esc(fieldText(x, f[x.id]))}</span>`).join('')}</span>
   </div>`;
 }
@@ -901,7 +906,7 @@ function updateDetail(p) {
   }
   const pr = $('#pProps', el);
   if (!pr.contains(document.activeElement)) pr.innerHTML = propsHTML(p);
-  $('#pTagChips', el).innerHTML = (d.tags || []).map(x => `<span class="chip tag">#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('');
+  $('#pTagChips', el).innerHTML = (d.tags || []).map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Tocca per il colore"${tc(x)}>#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('');
   $('#pTagList', el).innerHTML = tagCounts().filter(([x]) => !(d.tags || []).includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
   const ns = notesOf(p.id);
   $('#pNCount', el).textContent = ns.length || '';
@@ -950,6 +955,7 @@ async function onDetailClick(e, id) {
     case 'back': history.state && history.state.znk ? history.back() : app.go({ proj: null }); break;
     case 'close': app.go({ proj: null }); break;
     case 'menu': projectMenu(id); break;
+    case 'tagcolor': pickTagColor(b.dataset.tag).then(ok => ok && app.render()); break;
     case 'tag-rm': if (store.canWrite()) store.update(id, d => { d.tags = (d.tags || []).filter(x => x !== b.dataset.tag); }); break;
     case 'nopen': if (P && P.editor) P.editor.flush(); openNote = openNote === nid ? null : nid; P.sig = ''; app.render(); break;
     case 'ndone': if (store.canWrite()) store.update(nid, d => { d.done = !d.done; }); break;

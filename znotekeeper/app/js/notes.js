@@ -12,6 +12,7 @@ import { api } from './api.js';
 import { uuid } from './crypto.js';
 import { sectionOf, groupOf, pathOf, levelOf, treeKids, nextSortIn, ancestors, notebooks } from './struct.js';
 import { create as createNode, moveDialog } from './ntree.js';
+import { tc } from './tagcolor.js';
 
 const COLORS = [1, 2, 3, 4, 5, 6];
 export const secColor = s => `var(--s${Math.min(6, Math.max(1, parseInt(s && s.d && s.d.color, 10) || 3))})`;
@@ -61,7 +62,7 @@ function pageRow(p, depth, opts = {}) {
     <div class="pg"><div class="pt">${depth ? ic('sub', 'sm') : ''}${p.d.mail ? ic('mail', 'sm') : ''}${esc(title(p))}${p.d.fav ? `<span style="color:var(--due)">${ic('star', 'sm')}</span>` : ''}</div>
       ${opts.path ? `<div class="path">${esc(pathOf(p))}</div>` : ''}
       <div class="ps">${esc(mdText(md).slice(0, 160)) || '<i>Pagina vuota</i>'}</div>
-      ${tags.length ? `<div class="chips">${tags.map(t => `<span class="chip tag">#${esc(t)}</span>`).join('')}</div>` : ''}</div>
+      ${tags.length ? `<div class="chips">${tags.map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</div>` : ''}</div>
     ${thumbId ? `<img class="thumb" data-thumb="${thumbType}/${thumbId}" alt="">` : ''}
     <div class="pd">${esc(fmtShort(p.updated_at))}</div></div>`;
 }

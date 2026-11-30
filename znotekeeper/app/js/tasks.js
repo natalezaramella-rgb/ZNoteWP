@@ -11,6 +11,8 @@ import { drawFor, mailCard, openRef } from './notes.js';
 import { drawingToBlobURL } from './draw.js';
 import { uuid } from './crypto.js';
 import { attsHTML, attClick, bindDropZone } from './attach.js';
+import { tc, pickTagColor, manageTagColors } from './tagcolor.js';
+import { tagCounts as projTagCounts } from './projects.js';
 
 const title = it => (it && it.d && it.d.title) || 'Senza titolo';
 const REPEAT = { none: 'Non si ripete', day: 'Ogni giorno', week: 'Ogni settimana', month: 'Ogni mese', year: 'Ogni anno' };
@@ -96,7 +98,7 @@ function taskRow(t, opts = {}) {
     d.mail ? `<span class="chip mail">${ic('mail')}da email</span>` : '',
     (d.drawings || []).length ? `<span class="chip">${ic('sketch')}${d.drawings.length}</span>` : '',
     (d.atts || []).length ? `<span class="chip" title="Allegati">${ic('link')}${d.atts.length}</span>` : '',
-    ...taskTagsOf(d).slice(0, 4).map(x => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" title="Mostra tutte le attività con #${esc(x)}">#${esc(x)}</button>`),
+    ...taskTagsOf(d).slice(0, 4).map(x => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}"${tc(x)} title="Mostra tutte le attività con #${esc(x)}">#${esc(x)}</button>`),
   ].join('');
   const sel = app.desk && (app.R.task ? t.id === app.R.task : t.id === justAdded);
   return `<div class="task ${sub ? 'sub' : ''} ${t.completed ? 'done' : ''} ${sel ? 'sel' : ''} ${opts.drag ? 'can-drag' : ''}" data-id="${t.id}">
@@ -146,8 +148,8 @@ function sideHTML() {
     ${ls.length ? '' : '<p class="muted" style="padding:4px 12px;font-size:13px">Ancora nessun elenco.</p>'}
     <button class="tnav add needs-net" data-a="new-list">${ic('plus')}Crea nuovo elenco</button>
     <button class="tnav" data-a="cal" aria-current="${view === 'cal'}">${ic('cal')}Calendario</button>
-    <div class="tsec">Tag</div>
-    <div class="ttags">${tags.length ? tags.map(([x, n]) => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" aria-pressed="${x === F.tag}">#${esc(x)} <span class="n">${n}</span></button>`).join('') : '<p class="muted" style="font-size:13px;margin:0">Aggiungi un tag a un\'attività (nel dettaglio, oppure scrivendo #parola nel titolo) per ritrovarla qui da qualsiasi elenco.</p>'}</div>
+    <div class="tsec">Tag${tags.length ? `<button class="linkbtn tcbtn needs-net" data-a="tagcolors">Colori</button>` : ''}</div>
+    <div class="ttags">${tags.length ? tags.map(([x, n]) => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" aria-pressed="${x === F.tag}"${tc(x)}>#${esc(x)} <span class="n">${n}</span></button>`).join('') : '<p class="muted" style="font-size:13px;margin:0">Aggiungi un tag a un\'attività (nel dettaglio, oppure scrivendo #parola nel titolo) per ritrovarla qui da qualsiasi elenco.</p>'}</div>
   </div>`;
 }
 async function sideAction(b) {
@@ -157,6 +159,7 @@ async function sideAction(b) {
     case 'cal': setView('cal'); return true;
     case 'f-star': setFilter({ star: !F.star }); return true;
     case 'new-list': newList(); return true;
+    case 'tagcolors': { const m = new Map(taskTagCounts({ all: true })); for (const [t, n] of projTagCounts()) m.set(t, (m.get(t) || 0) + n); manageTagColors([...m]); return true; }
     case 'tag': setFilter({ tag: F.tag === b.dataset.tag ? null : b.dataset.tag }); return true;
   }
   return false;
@@ -286,7 +289,7 @@ export function renderBoard(el) {
   if (document.activeElement !== fi && fi.value !== F.q) fi.value = F.q;
   const n = f ? lanes.reduce((s, l) => s + laneData(l).top.length, 0) : 0;
   $('.tactive', el).innerHTML = (F.star ? `<button class="chip on" data-a="f-star">${ic('star')}Speciali ${ic('close')}</button>` : '')
-    + (F.tag ? `<button class="chip tag on" data-a="tag" data-tag="${esc(F.tag)}">#${esc(F.tag)} ${ic('close')}</button>` : '')
+    + (F.tag ? `<button class="chip tag on" data-a="tag" data-tag="${esc(F.tag)}"${tc(F.tag)}>#${esc(F.tag)} ${ic('close')}</button>` : '')
     + (f ? `<span class="muted">${n} da fare in ${lanes.length} ${lanes.length === 1 ? 'elenco' : 'elenchi'}</span><button class="linkbtn" data-a="all">Togli filtro</button>` : '');
   $('.lanechips', el).innerHTML = lanes.map(l => `<button class="tab" data-a="lane-jump" data-id="${l.id}">${esc(title(l))}</button>`).join('')
     + `<button class="tab needs-net" data-a="new-list" aria-label="Nuovo elenco">${ic('plus', 'sm')}Elenco</button>`;
@@ -924,8 +927,8 @@ function updateDetail(t) {
   // Tag: quelli aggiunti qui si tolgono con la ×; gli #hashtag vengono dal testo.
   const own = d.tags || [];
   const fromText = taskTagsOf({ title: d.title, notes: d.notes }).filter(x => !own.includes(x));
-  $('#dTagChips', el).innerHTML = own.map(x => `<span class="chip tag">#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('')
-    + fromText.map(x => `<span class="chip tag" title="Dal testo dell'attività">#${esc(x)}</span>`).join('');
+  $('#dTagChips', el).innerHTML = own.map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Tocca per il colore"${tc(x)}>#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('')
+    + fromText.map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Dal testo dell'attività · tocca per il colore"${tc(x)}>#${esc(x)}</span>`).join('');
   $('#dTagList', el).innerHTML = taskTagCounts({ all: true }).filter(([x]) => !own.includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
   // Sotto-attività: riordinabili, con scadenza propria, promuovibili (punto 33).
   $('#dSubsRow', el).hidden = sub;
@@ -982,6 +985,7 @@ async function onDetailClick(e, id) {
     case 'back': history.state && history.state.znk ? history.back() : app.go({ task: null }); break;
     case 'close': app.go({ task: null }); break;
     case 'to-top': case 'to-bottom': moveEnd(id, b.dataset.a === 'to-top'); break;
+    case 'tagcolor': pickTagColor(b.dataset.tag).then(ok => ok && app.render()); break;
     case 'tag-rm': if (store.canWrite()) store.update(id, d => { d.tags = (d.tags || []).filter(x => x !== b.dataset.tag); }); break;
     case 'to-search': app.go({ view: 'search', task: null, from: null }); break;
     case 'star': if (store.canWrite()) store.update(id, d => { d.star = !d.star; d.starredAt = d.star ? Date.now() : null; }); break;

@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.18.0
+Stable tag: 1.19.0
 License: GPLv2 or later
 
 Taccuino (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -131,6 +131,9 @@ Dalla 1.18.0: i campi si raggruppano su due livelli (rientro in «Gestisci campi
 «Gruppo» è un titolo senza valore). La tecnologia non è più un campo fisso: creando un campo di testo «Tecnologia» i
 valori già scritti tornano lì. Gli stati (e le scelte di ogni campo a scelta) si aggiungono, rinominano, riordinano e
 colorano da «Stato: aggiungi, colori, nascondi…»; l'occhio nasconde i progetti in uno stato in elenco e nel Kanban.
+
+Dalla 1.19.0 ogni tag può avere un colore (tocca il tag nel dettaglio, oppure «Colori» accanto all'elenco dei tag):
+vale in Progetti, Attività e Taccuino ed è salvato cifrato nelle impostazioni.
 
 == Disinstallazione ==
 
