@@ -71,7 +71,7 @@ body.offline .needs-net{display:none!important}
 .nav button[aria-current="true"]{color:var(--accent)}
 .nav button[aria-current="true"] .pill{background:var(--accent-soft)}
 .nav .pill{padding:3px 16px;border-radius:999px;display:grid;place-items:center}
-.nav .navlock{display:none}
+.nav .navlock,.nav .navtheme{display:none}
 
 .fab{position:absolute;right:16px;bottom:16px;height:56px;padding:0 20px 0 16px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;gap:8px;font-weight:700;box-shadow:0 10px 24px -8px var(--accent-shadow,rgba(10,60,50,.55));z-index:3}
 
@@ -395,7 +395,8 @@ mark{background:var(--due-soft);color:inherit;border-radius:3px}
   .app.desk{--nav:0px}
   .app.desk .nav{top:0;bottom:0;right:auto;width:84px;height:auto;flex-direction:column;justify-content:flex-start;gap:4px;padding:12px 0 12px;border-top:0;border-right:1px solid var(--line);background:var(--surface-2)}
   .app.desk .nav button{flex:none;height:62px}
-  .app.desk .nav .navlock{display:flex;margin-top:auto}
+  .app.desk .nav .navtheme{display:flex;margin-top:auto}
+  .app.desk .nav .navlock{display:flex}
   .app.desk .screen{left:84px}
   .app.desk .screen.full{left:0}
   .app.desk .screen.has-nav{bottom:0}

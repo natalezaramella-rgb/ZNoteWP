@@ -352,10 +352,27 @@ class ZNK_Style
         return self::derive($bg, $ink, $acc);
     }
 
+    /**
+     * Versione chiara per un sito scuro: sfondi chiari presi dal testo del sito,
+     * testo scuro preso dallo sfondo del sito. Se il colore principale è chiaro
+     * (per esempio il giallo) non si legge su uno sfondo chiaro: come sul sito,
+     * pulsanti e selezioni diventano scuri con la scritta nel colore principale,
+     * e il colore principale resta nelle evidenziazioni tenui.
+     */
     private static function generated_light($r)
     {
         $acc = self::parse_color($r['accent']) ?: self::parse_color(self::DEFAULT_ACCENT);
-        return self::derive(self::mix([251, 252, 252], $acc, .015), self::mix([20, 24, 28], $acc, .06), $acc);
+        $site_ink = self::parse_color($r['ink']);
+        $site_bg = self::parse_color($r['bg']);
+        $surface = ($site_ink && self::lum($site_ink) > .5) ? self::mix([255, 255, 255], $site_ink, .22) : self::mix([251, 252, 252], $acc, .015);
+        $ink = ($site_bg && self::lum($site_bg) < .03) ? $site_bg : self::mix([20, 24, 28], $acc, .06);
+        $p = self::derive($surface, $ink, $acc);
+        if (self::contrast($acc, $surface) < 3 && self::contrast($acc, $ink) >= 4.5) {
+            $p['accent'] = $ink;
+            $p['accent-ink'] = $acc;
+            $p['accent-soft'] = self::mix($surface, $acc, .42);
+        }
+        return $p;
     }
 
     /** Tutta la tavolozza da sfondo, testo e colore principale. */

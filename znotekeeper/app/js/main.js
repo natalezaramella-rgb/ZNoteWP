@@ -60,6 +60,7 @@ function shell() {
       <button data-nav="search"><span class="pill">${ic('search')}</span>Cerca</button>
       <button data-nav="settings" class="navx"><span class="pill">${ic('sliders')}</span>Impostazioni</button>
       <button data-nav="more" class="navmore" aria-label="Altre sezioni"><span class="pill">${ic('more')}</span>Altro</button>
+      <button class="navtheme" data-nav="theme" title="Cambia tema"><span class="pill">${ic('sun')}</span><span class="tl">Tema</span></button>
       <button class="navlock" data-nav="lock" title="Blocca (Ctrl+Maiusc+L)"><span class="pill">${ic('lock')}</span>Blocca</button>
     </nav>
     <div id="overlay"></div><div id="toastRoot"></div>`;
@@ -67,6 +68,7 @@ function shell() {
     const b = e.target.closest('[data-nav]');
     if (!b) return;
     if (b.dataset.nav === 'lock') return app.lock();
+    if (b.dataset.nav === 'theme') return settings.toggleTheme();
     if (b.dataset.nav === 'more') return moreMenu();
     go({ view: b.dataset.nav, page: app.R.view === b.dataset.nav ? null : app.R.page, task: app.R.view === b.dataset.nav ? null : app.R.task, acc: app.R.view === b.dataset.nav ? null : app.R.acc, vent: app.R.view === b.dataset.nav ? null : app.R.vent, sver: null }, { replace: true });
   });
@@ -79,11 +81,13 @@ async function moreMenu() {
     { label: 'Secrets clienti', icon: 'mail', value: 'access' },
     { label: 'Foglio segreti', icon: 'shield', value: 'secrets', hint: secrets.dirty() ? 'Modifiche non salvate' : '' },
     { label: 'Impostazioni', icon: 'sliders', value: 'settings' },
+    settings.isDark() ? { label: 'Tema chiaro', icon: 'sun', value: 'theme' } : { label: 'Tema scuro', icon: 'moon', value: 'theme' },
     { sep: true },
     { label: 'Blocca', icon: 'lock', value: 'lock' },
   ], { current: ['access', 'secrets', 'settings'].includes(v) ? v : null });
   if (!a) return;
   if (a === 'lock') { app.lock(); return; }
+  if (a === 'theme') { settings.toggleTheme(); return; }
   go({ view: a, page: null, task: null, acc: null, vent: null, sver: null }, { replace: true });
 }
 
@@ -96,6 +100,7 @@ function message(title, html) {
 async function boot() {
   installSprite();
   shell();
+  try { settings.applyTheme(); } catch (e) { /* */ }
   onAuthError(async err => {
     if (err.code === 'znk_no_device') { await kv.del('token'); location.href = CFG.pair; }
     else if (err.code === 'znk_disabled') { store.forgetMemory(); message('Accesso non abilitato', esc(err.message)); }

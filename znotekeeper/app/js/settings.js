@@ -244,13 +244,33 @@ export function applyTheme() {
   const t = localStorage.getItem('znk-theme') || 'auto';
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
-  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = isDark();
   const m = document.querySelector('meta[name=theme-color]');
   if (m) {
     // colori dell'aspetto scelto per il sito (variabili CSS), con i valori originali come riserva
     const cs = getComputedStyle(document.documentElement);
-    m.content = (cs.getPropertyValue(dark ? '--surface' : '--accent') || '').trim() || (dark ? '#131A18' : '#136F5E');
+    m.content = (cs.getPropertyValue('--surface') || '').trim() || (dark ? '#131A18' : '#FBFCFB');
   }
+  document.querySelectorAll('[data-nav="theme"]').forEach(b => {
+    b.title = dark ? 'Passa al tema chiaro' : 'Passa al tema scuro';
+    b.querySelector('.pill').innerHTML = ic(dark ? 'sun' : 'moon');
+    b.querySelector('.tl').textContent = dark ? 'Chiaro' : 'Scuro';
+  });
+  const sel = document.getElementById('theme');
+  if (sel) sel.value = t;
+}
+
+/** Interruttore chiaro/scuro: la scelta resta su questo dispositivo. */
+// Conta il tema che si vede davvero: con un sito scuro anche «Come il sistema» può essere scuro.
+export function isDark() {
+  const cs = (getComputedStyle(document.documentElement).colorScheme || '').trim();
+  if (cs === 'dark' || cs === 'light') return cs === 'dark';
+  const t = localStorage.getItem('znk-theme') || 'auto';
+  return t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+}
+export function toggleTheme() {
+  localStorage.setItem('znk-theme', isDark() ? 'light' : 'dark');
+  applyTheme();
 }
 try { applyTheme(); } catch (e) { /* */ }
 export { closeOverlay, promptDialog };
