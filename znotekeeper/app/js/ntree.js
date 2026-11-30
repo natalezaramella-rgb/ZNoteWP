@@ -222,10 +222,12 @@ async function remove(id) {
   const lv = levelOf(it);
   const inside = store.descendants(id).filter(x => TK.has(x.kind) && !x.deleted_at);
   if (lv === 'notebook' && notebooks().length < 2) { toast('Serve almeno un taccuino: creane un altro prima di eliminare questo.'); return; }
-  if (['notebook', 'section', 'group'].includes(lv) && inside.length) {
-    const pages = inside.filter(x => x.kind === 'page').length;
-    if (!(await confirmDialog(`Eliminare «${esc(title(it))}»?`, `${LV[lv].n} e tutto quello che contiene (${pages} ${pages === 1 ? 'pagina' : 'pagine'}) vanno nel cestino per 30 giorni.`, { ok: 'Sposta nel cestino', danger: true }))) return;
-  }
+  // Si chiede sempre conferma, anche per una pagina o una nota vuota.
+  const pages = inside.filter(x => x.kind === 'page').length;
+  const what = ['notebook', 'section', 'group'].includes(lv)
+    ? (inside.length ? `${LV[lv].n} e tutto quello che contiene (${pages} ${pages === 1 ? 'pagina' : 'pagine'}) vanno nel cestino per 30 giorni.` : `${LV[lv].n} va nel cestino per 30 giorni.`)
+    : (pages ? `${LV[lv].n} e ${pages === 1 ? 'la nota che contiene vanno' : `le ${pages} note che contiene vanno`} nel cestino per 30 giorni.` : `${LV[lv].n} va nel cestino per 30 giorni.`);
+  if (!(await confirmDialog(`Eliminare «${title(it)}»?`, what, { ok: 'Sposta nel cestino', danger: true }))) return;
   await store.trash(id);
   if (app.R.page && (app.R.page === id || isAnc(id, app.R.page))) app.go({ page: null });
   else if (app.R.node && (app.R.node === id || isAnc(id, app.R.node))) app.go({ node: null });

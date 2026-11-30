@@ -10,6 +10,7 @@ import { pickDate } from './datepicker.js';
 import { drawFor, mailCard, openRef } from './notes.js';
 import { drawingToBlobURL } from './draw.js';
 import { uuid } from './crypto.js';
+import { attsHTML, attClick, bindDropZone } from './attach.js';
 
 const title = it => (it && it.d && it.d.title) || 'Senza titolo';
 const REPEAT = { none: 'Non si ripete', day: 'Ogni giorno', week: 'Ogni settimana', month: 'Ogni mese', year: 'Ogni anno' };
@@ -94,6 +95,7 @@ function taskRow(t, opts = {}) {
     d.page ? `<span class="chip">${ic('page')}pagina</span>` : '',
     d.mail ? `<span class="chip mail">${ic('mail')}da email</span>` : '',
     (d.drawings || []).length ? `<span class="chip">${ic('sketch')}${d.drawings.length}</span>` : '',
+    (d.atts || []).length ? `<span class="chip" title="Allegati">${ic('link')}${d.atts.length}</span>` : '',
     ...taskTagsOf(d).slice(0, 4).map(x => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" title="Mostra tutte le attività con #${esc(x)}">#${esc(x)}</button>`),
   ].join('');
   const sel = app.desk && t.id === app.R.task;
@@ -115,12 +117,13 @@ function sideHTML() {
   const tags = taskTagCounts();
   return `<div class="tside">
     <button class="tcreate needs-net" data-a="add">${ic('plus')}Crea</button>
-    <button class="tnav" data-a="all" aria-current="${!filtering()}">${ic('tasks')}Tutte le attività</button>
+    <button class="tnav" data-a="all" aria-current="${!filtering() && view !== 'cal'}">${ic('tasks')}Tutte le attività</button>
     <button class="tnav" data-a="f-star" aria-current="${F.star}">${ic('star')}Speciali${nStar ? `<span class="cnt">${nStar}</span>` : ''}</button>
     <div class="tsec">Elenchi</div>
     ${ls.map(l => `<label class="tlrow" data-id="${l.id}"><input type="checkbox" data-vis="${l.id}" ${hid.has(l.id) ? '' : 'checked'} aria-label="Mostra «${esc(title(l))}»"><span class="nm">${esc(title(l))}</span><span class="cnt">${openCount(l.id) || ''}</span></label>`).join('')}
     ${ls.length ? '' : '<p class="muted" style="padding:4px 12px;font-size:13px">Ancora nessun elenco.</p>'}
     <button class="tnav add needs-net" data-a="new-list">${ic('plus')}Crea nuovo elenco</button>
+    <button class="tnav" data-a="cal" aria-current="${view === 'cal'}">${ic('cal')}Calendario</button>
     <div class="tsec">Tag</div>
     <div class="ttags">${tags.length ? tags.map(([x, n]) => `<button class="chip tag ${x === F.tag ? 'on' : ''}" data-a="tag" data-tag="${esc(x)}" aria-pressed="${x === F.tag}">#${esc(x)} <span class="n">${n}</span></button>`).join('') : '<p class="muted" style="font-size:13px;margin:0">Aggiungi un tag a un\'attività (nel dettaglio, oppure scrivendo #parola nel titolo) per ritrovarla qui da qualsiasi elenco.</p>'}</div>
   </div>`;
@@ -128,7 +131,8 @@ function sideHTML() {
 async function sideAction(b) {
   switch (b.dataset.a) {
     case 'add': quickAdd(); return true;
-    case 'all': setFilter({ tag: null, star: false, q: '' }); return true;
+    case 'all': view = 'board'; try { localStorage.setItem('znk-tview', 'board'); } catch (e) { /* */ } setFilter({ tag: null, star: false, q: '' }); return true;
+    case 'cal': setView('cal'); return true;
     case 'f-star': setFilter({ star: !F.star }); return true;
     case 'new-list': newList(); return true;
     case 'tag': setFilter({ tag: F.tag === b.dataset.tag ? null : b.dataset.tag }); return true;
@@ -225,6 +229,7 @@ export function renderBoard(el) {
       <div class="topbar" data-only="phone">
         <div class="grow" style="padding-left:10px"><div class="apptitle">Attività</div></div>
         <button class="ib" data-a="find" aria-label="Filtra per testo o tag">${ic('search')}</button>
+        <button class="ib" data-a="cal-toggle" aria-label="Calendario">${ic('cal')}</button>
         <button class="ib" data-a="lists" aria-label="Elenchi e tag">${ic('list')}</button>
         <button class="ib" data-a="lock" aria-label="Blocca">${ic('lock')}</button>
       </div>
@@ -259,6 +264,17 @@ export function renderBoard(el) {
   $('.lanechips', el).innerHTML = lanes.map(l => `<button class="tab" data-a="lane-jump" data-id="${l.id}">${esc(title(l))}</button>`).join('')
     + `<button class="tab needs-net" data-a="new-list" aria-label="Nuovo elenco">${ic('plus', 'sm')}Elenco</button>`;
 
+  el.classList.toggle('cal-on', view === 'cal');
+  if (view === 'cal') {
+    const sc = $('.tcal-grid,.tcal-agenda', board);
+    const keep = sc ? sc.scrollTop : 0;
+    board.innerHTML = calHTML();
+    const sc2 = $('.tcal-grid,.tcal-agenda', board);
+    if (sc2) sc2.scrollTop = keep;
+    if (!app.desk && !el._calJump) { el._calJump = true; const td = $('.tcal-ad.today', board); if (td) td.scrollIntoView({ block: 'start' }); }
+    return;
+  }
+  el._calJump = false;
   if (!ls.length) board.innerHTML = `<div class="empty" style="margin:auto"><b>Nessun elenco</b>Crea il primo elenco per cominciare.<br><br><button class="btn primary needs-net" data-a="new-list">${ic('plus', 'sm')}Nuovo elenco</button></div>`;
   else if (!lanes.length) board.innerHTML = `<div class="empty" style="margin:auto">${f ? '<b>Nessuna attività corrisponde</b>Prova un altro tag o un\'altra parola.' : '<b>Tutti gli elenchi sono nascosti</b>Spunta un elenco a sinistra per vederlo qui.'}</div>`;
   else board.innerHTML = lanes.map(l => laneHTML(l, hid.has(l.id))).join('') + (app.desk && !f ? `<button class="lane-new needs-net" data-a="new-list">${ic('plus')}Nuovo elenco</button>` : '');
@@ -314,6 +330,7 @@ function bindBoard(el) {
     // Il pulsante «Attività» del telefono aggiunge nella colonna in vista.
     if (b.classList.contains('fab')) { quickAdd(null, laneAtView(el)); return; }
     if (await sideAction(b)) return;
+    if (calAction(b)) return;
     switch (b.dataset.a) {
       case 'open': app.go({ view: 'tasks', task: id, list: lane ? lane.dataset.lane : app.R.list }); break;
       case 'check': toggle(id); break;
@@ -324,6 +341,7 @@ function bindBoard(el) {
       case 'lane-jump': { const ln = $(`[data-lane="${id}"]`, el); if (ln) ln.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }); break; }
       case 'find': findOpen = !findOpen; el.classList.toggle('find-open', findOpen || filtering()); if (findOpen) $('#tFind', el).focus(); break;
       case 'lists': listsSheet(); break;
+      case 'cal-toggle': setView(view === 'cal' ? 'board' : 'cal'); break;
       case 'lock': app.lock(); break;
     }
   });
@@ -346,6 +364,8 @@ function bindBoard(el) {
       if (addOpen === inp.dataset.laneIn) { addOpen = null; app.render(); }
     }, 120);
   });
+  el.addEventListener('change', e => { if (e.target.closest('[data-cal-done]')) { calDone = e.target.checked; app.render(); } });
+  bindCalDrag(el);
   $('.board', el).addEventListener('scroll', debounce(() => markLaneChip(el), 80), { passive: true });
   $('.board', el).addEventListener('wheel', e => {
     // Rotella sullo spazio vuoto o sull'intestazione: scorre le colonne di lato.
@@ -356,6 +376,112 @@ function bindBoard(el) {
     if (b.scrollWidth > b.clientWidth) { b.scrollLeft += e.deltaY; e.preventDefault(); }
   }, { passive: false });
   bindDrag(el);
+}
+
+// ---------- calendario delle attività con data ----------
+let view = (() => { try { return localStorage.getItem('znk-tview') === 'cal' ? 'cal' : 'board'; } catch (e) { return 'board'; } })();
+let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+let calDone = false;
+function setView(v) {
+  view = v;
+  try { localStorage.setItem('znk-tview', v); } catch (e) { /* */ }
+  if (app.R.view !== 'tasks') app.go({ view: 'tasks' }); else app.render();
+}
+const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+const GIORNI = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+/** Attività con data, divise per giorno: elenchi mostrati (o tutti, se c'è un filtro), sotto-attività comprese. */
+function datedByDay(from, to) {
+  const hid = hiddenSet();
+  const f = filtering();
+  const m = new Map();
+  for (const t of store.all('task')) {
+    const day = t.d.due && t.d.due.date;
+    if (!day || day < from || day > to) continue;
+    if (t.completed && !calDone) continue;
+    const l = listOf(t);
+    if (!l || !store.alive(l)) continue;
+    if (f ? !ownMatch(t) : hid.has(l.id)) continue;
+    if (!m.has(day)) m.set(day, []);
+    m.get(day).push(t);
+  }
+  for (const a of m.values()) a.sort((x, y) => Number(x.completed) - Number(y.completed) || ((x.d.due.time || '99') < (y.d.due.time || '99') ? -1 : (x.d.due.time || '99') > (y.d.due.time || '99') ? 1 : 0) || title(x).localeCompare(title(y), 'it'));
+  return m;
+}
+function calHTML() {
+  const y = calMonth.getFullYear(), mo = calMonth.getMonth();
+  const first = new Date(y, mo, 1);
+  const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+  const last = new Date(y, mo + 1, 0);
+  const end = new Date(last); end.setDate(last.getDate() + (6 - ((last.getDay() + 6) % 7)));
+  const today = isoDay(new Date());
+  const byDay = datedByDay(isoDay(start), isoDay(end));
+  const inMonth = [...byDay.entries()].filter(([d]) => d.slice(0, 7) === isoDay(first).slice(0, 7));
+  const n = inMonth.reduce((s, [, a]) => s + a.length, 0);
+  const chip = t => `<button class="tcal-t ${t.completed ? 'done' : ''} ${!t.completed && t.d.due.date < today ? 'late' : ''} ${isSub(t) ? 'sub' : ''} ${app.desk && t.id === app.R.task ? 'sel' : ''}" data-a="open" data-id="${t.id}" ${app.desk && !S.offline ? 'draggable="true"' : ''} title="${esc(title(t))} · ${esc(title(listOf(t)))}">${t.d.due.time ? `<b>${esc(t.d.due.time)}</b> ` : ''}${t.d.star ? ic('star', 'sm') : ''}${esc(title(t))}</button>`;
+  const head = `<div class="tcal-h">
+      <button class="ib" data-a="cal-prev" aria-label="Mese precedente">${ic('back')}</button>
+      <h3>${MESI[mo]} ${y}</h3>
+      <button class="ib" data-a="cal-next" aria-label="Mese successivo">${ic('fwd')}</button>
+      <button class="btn ghost small" data-a="cal-today">Oggi</button>
+      <span class="muted tcal-n">${n ? `${n} ${n === 1 ? 'attività' : 'attività'} con data` : 'Nessuna attività con data in questo mese'}</span>
+      <span style="flex:1"></span>
+      <label class="tcal-done"><input type="checkbox" data-cal-done ${calDone ? 'checked' : ''}> Mostra completate</label>
+      <button class="btn ghost small" data-a="cal-close">${ic('list', 'sm')}Colonne</button>
+    </div>`;
+  if (!app.desk) {
+    // Telefono: agenda del mese, solo i giorni con attività.
+    const days = inMonth.sort((a, b) => a[0].localeCompare(b[0]));
+    return `<div class="tcal phone">${head}<div class="tcal-agenda">${days.length ? days.map(([d, ts]) => `<div class="tcal-ad ${d === today ? 'today' : ''}"><div class="tcal-adh">${esc(fmtDay(d, true))}<button class="ib needs-net" data-a="cal-add" data-day="${d}" aria-label="Nuova attività per questo giorno">${ic('plus', 'sm')}</button></div>${ts.map(t => taskRow(t)).join('')}</div>`).join('') : '<div class="empty"><b>Niente in programma</b>Dai una data a un\'attività per vederla qui.</div>'}</div></div>`;
+  }
+  const cells = [];
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const k = isoDay(d);
+    const ts = byDay.get(k) || [];
+    cells.push(`<div class="tcal-d ${d.getMonth() !== mo ? 'other' : ''} ${k === today ? 'today' : ''} ${k < today ? 'past' : ''}" data-day="${k}">
+      <div class="dn"><span>${d.getDate()}</span><button class="ib needs-net" data-a="cal-add" data-day="${k}" aria-label="Nuova attività il ${d.getDate()}">${ic('plus', 'sm')}</button></div>
+      <div class="tcal-ts">${ts.map(chip).join('')}</div></div>`);
+  }
+  return `<div class="tcal">${head}<div class="tcal-dow">${GIORNI.map(g => `<span>${g}</span>`).join('')}</div><div class="tcal-grid" style="--rows:${cells.length / 7}">${cells.join('')}</div></div>`;
+}
+function calAction(b) {
+  switch (b.dataset.a) {
+    case 'cal-prev': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); app.render(); return true;
+    case 'cal-next': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); app.render(); return true;
+    case 'cal-today': { const d = new Date(); calMonth = new Date(d.getFullYear(), d.getMonth(), 1); app.render(); return true; }
+    case 'cal-close': setView('board'); return true;
+    case 'cal-add': quickAdd({ title: '', date: b.dataset.day, star: F.star, tags: F.tag ? [F.tag] : [], list: currentList() }); return true;
+  }
+  return false;
+}
+// PC: un'attività si sposta a un altro giorno trascinandola nel calendario.
+function bindCalDrag(el) {
+  el.addEventListener('dragstart', e => {
+    const c = e.target.closest && e.target.closest('.tcal-t[draggable]');
+    if (!c) return;
+    e.dataTransfer.setData('text/x-znk-task', c.dataset.id);
+    e.dataTransfer.effectAllowed = 'move';
+    c.classList.add('drag-src');
+  });
+  el.addEventListener('dragend', () => $$('.tcal .drag-src,.tcal .cal-over', el).forEach(x => x.classList.remove('drag-src', 'cal-over')));
+  el.addEventListener('dragover', e => {
+    const cell = e.target.closest && e.target.closest('.tcal-d');
+    if (!cell || !e.dataTransfer || ![...e.dataTransfer.types].includes('text/x-znk-task')) return;
+    e.preventDefault();
+    $$('.tcal .cal-over', el).forEach(x => { if (x !== cell) x.classList.remove('cal-over'); });
+    cell.classList.add('cal-over');
+  });
+  el.addEventListener('drop', e => {
+    const cell = e.target.closest && e.target.closest('.tcal-d');
+    const id = e.dataTransfer && e.dataTransfer.getData('text/x-znk-task');
+    $$('.tcal .cal-over', el).forEach(x => x.classList.remove('cal-over'));
+    if (!cell || !id) return;
+    e.preventDefault();
+    const t = store.get(id);
+    if (!t || !t.d.due || t.d.due.date === cell.dataset.day) return;
+    const prev = t.d.due.date;
+    setDue(id, { date: cell.dataset.day });
+    toast(`Spostata a ${fmtDay(cell.dataset.day)}`, 'Annulla', () => setDue(id, { date: prev }));
+  });
 }
 
 // ---------- trascinamento: attività (anche tra colonne) e colonne ----------
@@ -521,6 +647,10 @@ export async function toggle(id) {
 
 async function removeTask(id) {
   if (!store.canWrite()) return;
+  const t = store.get(id);
+  if (!t) return;
+  const n = subs(id).length;
+  if (!await confirmDialog(`Eliminare «${title(t)}»?`, `${isSub(t) ? 'La sotto-attività' : 'L\'attività'}${n === 1 ? ' e la sua sotto-attività' : n ? ` e le sue ${n} sotto-attività` : ''} ${n ? 'vanno' : 'va'} nel cestino per 30 giorni.`, { ok: 'Elimina', danger: true })) return;
   await store.trash(id);
   if (app.R.task === id) app.go({ task: null });
   toast('Attività nel cestino', 'Annulla', () => store.restore(id));
@@ -673,6 +803,7 @@ export function renderDetail(el, id) {
         <input type="text" id="dTagIn" class="needs-net" list="dTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${ro ? 'readonly' : ''}><datalist id="dTagList"></datalist></div></div>
       <div class="frow" id="dSubsRow" style="align-items:flex-start">${ic('sub')}<div class="grow"><div class="subs" id="dSubs"></div>
         <div class="subrow needs-net"><span class="mini"><span style="border-style:dashed"></span></span><input type="text" id="dNewSub" placeholder="Aggiungi sotto-attività" aria-label="Nuova sotto-attività"></div></div></div>
+      <div class="frow" style="align-items:flex-start">${ic('link')}<div class="grow" id="dAtts"></div></div>
       <div class="frow" style="align-items:flex-start">${ic('sketch')}<div class="grow"><div class="sketches" id="dSketches"></div>
         <button class="linkbtn needs-net" data-a="draw">${ic('pen', 'sm')}Nuovo disegno</button></div></div>
       <div class="frow" id="dPageRow">${ic('page')}<div class="grow" id="dPage"></div></div>
@@ -716,7 +847,8 @@ export function renderDetail(el, id) {
     store.create('task', id, { title: v, notes: '', repeat: { every: 'none' } });
     e.target.value = '';
   });
-  el.onclick = e => onDetailClick(e, id);
+  el.onclick = e => { if (attClick(e, id, openRef)) return; onDetailClick(e, id); };
+  bindDropZone(el, () => id);
   el.onchange = e => {
     const inp = e.target.closest('.subrow input[type=text][data-id]');
     if (inp && store.canWrite()) { const v = inp.value.trim(); if (v) store.update(inp.dataset.id, d => { d.title = v; }); }
@@ -749,6 +881,8 @@ function updateDetail(t) {
   $('#dEvery', el).value = (d.repeat && d.repeat.n) || 1;
   $('#dRepeat', el).closest('.frow').hidden = sub;
   $('#dMail', el).innerHTML = d.mail ? mailCard(d.mail) : '';
+  const ah = attsHTML(t);
+  if ($('#dAtts', el)._h !== ah) { $('#dAtts', el).innerHTML = ah; $('#dAtts', el)._h = ah; }
   // Tag: quelli aggiunti qui si tolgono con la ×; gli #hashtag vengono dal testo.
   const own = d.tags || [];
   const fromText = taskTagsOf({ title: d.title, notes: d.notes }).filter(x => !own.includes(x));
@@ -822,7 +956,7 @@ async function onDetailClick(e, id) {
   if (img) {
     const a = await choose('Disegno', [{ label: 'Apri e modifica', value: 'edit', icon: 'pen' }, { label: 'Togli dall\'attività', value: 'rm', icon: 'trash', danger: true }]);
     if (a === 'edit') { const did = await drawFor(id, img.dataset.draw); if (did) { $('#dSketches', T.el).dataset.ids = ''; updateDetail(store.get(id)); } }
-    if (a === 'rm' && store.canWrite()) { store.update(id, d => { d.drawings = (d.drawings || []).filter(x => x !== img.dataset.draw); }); store.trash(img.dataset.draw); }
+    if (a === 'rm' && store.canWrite() && await confirmDialog('Togliere il disegno?', 'Il disegno va nel cestino per 30 giorni.', { ok: 'Togli', danger: true })) { store.update(id, d => { d.drawings = (d.drawings || []).filter(x => x !== img.dataset.draw); }); store.trash(img.dataset.draw); }
   }
 }
 
@@ -844,7 +978,7 @@ async function subMenu(parentId, sid) {
   if (a === 'date') { const d = await pickDate(k.d.due && k.d.due.date); if (d !== undefined) setDue(sid, d ? { date: d } : { date: null, time: null }); }
   if (a === 'up' || a === 'down') { const j = i + (a === 'up' ? -1 : 1); store.batch([{ id: sid, sort: ks[j].sort }, { id: ks[j].id, sort: k.sort }]); }
   if (a === 'promote') { const l = listOf(store.get(parentId)); await store.batch([{ id: sid, parent_id: l.id, sort: store.get(parentId).sort + 1 }]); toast('Ora è un\'attività della lista.'); }
-  if (a === 'del') { await store.trash(sid); toast('Sotto-attività nel cestino', 'Annulla', () => store.restore(sid)); }
+  if (a === 'del') removeTask(sid);
 }
 
 // ---------- promemoria creati dal dispositivo (con il titolo, finché l'app è aperta) ----------

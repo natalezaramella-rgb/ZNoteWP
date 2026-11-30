@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { S } from './store.js';
 import { app } from './ctx.js';
 import { Editor, toolbarHTML, hydrate } from './editor.js';
+import { attsHTML, attClick, bindDropZone } from './attach.js';
 import { mdText, mdToHtml, firstDrawing, firstImage, tagsIn, taskTagsOf } from './md.js';
 import { openDrawEditor, emptyDrawing, drawingToBlobURL } from './draw.js';
 import { api } from './api.js';
@@ -229,6 +230,7 @@ export function renderPage(el, id) {
         </div>
         <div id="pMail"></div>
         <div id="pEditor"></div>
+        <div id="pAtts" class="page-atts"></div>
         <div id="pMdWrap" hidden><p class="ok" style="margin:0 0 8px">Questo è il testo esattamente come viene salvato (poi cifrato). Puoi modificarlo anche qui.</p><textarea class="mdview" id="pMd" spellcheck="false" ${ro ? 'readonly' : ''}></textarea></div>
       </div>
     </div>
@@ -248,9 +250,11 @@ export function renderPage(el, id) {
   ti.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ed.focusEnd(); } });
   const mdTa = $('#pMd', el);
   mdTa.addEventListener('input', debounce(() => { if (store.canWrite()) store.update(id, d => { d.md = mdTa.value; }); }, 700));
+  bindDropZone(el, () => id);
   el.onclick = async e => {
     const b = e.target.closest('[data-a]');
     if (!b || b.closest('#pEditor')) return;
+    if (attClick(e, id, openRef)) return;
     switch (b.dataset.a) {
       case 'back': history.length > 1 && history.state && history.state.znk ? history.back() : app.go({ page: null }); break;
       case 'to-search': app.go({ view: 'search', page: null, from: null }); break;
@@ -287,6 +291,8 @@ function updatePageHead(p) {
   if (dt) dt.textContent = 'Modificata ' + fmtWhen(p.updated_at) + (tagsIn(p.d.md).length ? ' · ' + tagsIn(p.d.md).map(t => '#' + t).join(' ') : '');
   const mail = $('#pMail', el);
   if (mail) mail.innerHTML = p.d.mail ? mailCard(p.d.mail) : '';
+  const at = $('#pAtts', el);
+  if (at) { const h = attsHTML(p); if (at._h !== h) { at.innerHTML = h; at._h = h; } }
 }
 
 export function mailCard(m) {
@@ -378,6 +384,7 @@ async function pageMenu(id) {
   if (a === 'up' || a === 'down') moveSibling(p, a === 'up' ? -1 : 1, treeKids(p.parent_id));
   if (a === 'del') {
     const n = store.descendants(id).filter(x => x.kind === 'page').length;
+    if (!await confirmDialog(`Eliminare «${title(p)}»?`, `${isSub ? 'La nota' : 'La pagina'}${n ? ` e ${n === 1 ? 'la nota che contiene' : `le ${n} note che contiene`}` : ''} ${n ? 'vanno' : 'va'} nel cestino per 30 giorni.`, { ok: 'Sposta nel cestino', danger: true })) return;
     await store.trash(id);
     app.go({ page: null });
     toast(n ? `${isSub ? 'Nota' : 'Pagina'} e ${n} note nel cestino` : `${isSub ? 'Nota' : 'Pagina'} nel cestino`, 'Annulla', () => store.restore(id));
