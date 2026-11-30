@@ -4,7 +4,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Widget Android delle attività (1.14.0).
+ * Widget Android delle attività (1.15.0).
  *
  * L'app Android è un «dispositivo» con ambito ridotto (scope = 'widget'):
  * - si collega dall'app web già sbloccata, con la password delle note. L'app web

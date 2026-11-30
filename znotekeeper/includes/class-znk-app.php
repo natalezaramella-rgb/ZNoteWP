@@ -95,7 +95,7 @@ class ZNK_App
             'js/main.js', 'js/db.js', 'js/crypto.js', 'js/api.js', 'js/store.js', 'js/ui.js', 'js/md.js',
             'js/editor.js', 'js/draw.js', 'js/notes.js', 'js/tasks.js', 'js/search.js', 'js/settings.js',
             'js/lock.js', 'js/zip.js', 'js/datepicker.js', 'js/icons.js', 'js/mailin.js', 'js/transfer.js', 'js/ctx.js', 'js/access.js', 'js/secrets.js', 'js/vault.js', 'js/share.js', 'js/mfa.js', 'js/zlock.js', 'js/ntree.js', 'js/struct.js', 'js/attach.js', 'js/gtasks.js', 'vault.css',
-            'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
+            'icons/logo.svg', 'icons/logo-light.svg', 'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/badge-96.png',
         ];
     }
 
@@ -126,8 +126,11 @@ class ZNK_App
         echo '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">';
         echo '<meta name="apple-mobile-web-app-title" content="ZNote"><meta name="apple-mobile-web-app-status-bar-style" content="default">';
         echo '<link rel="manifest" href="' . esc_url(self::url('manifest.webmanifest')) . '">';
-        echo '<link rel="icon" href="' . esc_url(self::asset('icons/icon-192.png')) . '">';
-        echo '<link rel="apple-touch-icon" href="' . esc_url(self::asset('icons/icon-192.png')) . '">';
+        echo '<link rel="icon" href="' . esc_url(self::asset('icons/favicon.ico')) . '" sizes="32x32">';
+        echo '<link rel="icon" href="' . esc_url(self::asset('icons/favicon.svg')) . '" type="image/svg+xml">';
+        echo '<link rel="icon" href="' . esc_url(self::asset('icons/icon-32.png')) . '" sizes="32x32" type="image/png">';
+        echo '<link rel="apple-touch-icon" href="' . esc_url(self::asset('icons/apple-touch-icon.png')) . '">';
+        echo '<meta name="msapplication-TileColor" content="#0A0C10"><meta name="msapplication-TileImage" content="' . esc_url(self::asset('icons/icon-144.png')) . '">';
         echo '<link rel="stylesheet" href="' . esc_url(self::asset('app.css')) . '">';
         echo '<link rel="stylesheet" href="' . esc_url(self::asset('vault.css')) . '">';
         if ($style !== '') {
@@ -174,7 +177,7 @@ class ZNK_App
         $dir = ZNK_DIR . 'app/';
         $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
         foreach ($it as $f) {
-            if (!$f->isFile() || !preg_match('/\.(js|css|png|svg|webmanifest)$/', $f->getFilename())) {
+            if (!$f->isFile() || !preg_match('/\.(js|css|png|svg|ico|webmanifest)$/', $f->getFilename())) {
                 continue;
             }
             $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($dir)));
@@ -204,11 +207,16 @@ class ZNK_App
             'background_color' => ZNK_Style::background(),
             'theme_color' => ZNK_Style::accent(),
             'lang' => 'it',
-            'icons' => [
-                ['src' => self::asset('icons/icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-                ['src' => self::asset('icons/icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-                ['src' => self::asset('icons/maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
-            ],
+            'icons' => array_merge(
+                array_map(function ($n) {
+                    return ['src' => self::asset("icons/icon-$n.png"), 'sizes' => "{$n}x{$n}", 'type' => 'image/png', 'purpose' => 'any'];
+                }, [48, 72, 96, 144, 192, 256, 512]),
+                [
+                    ['src' => self::asset('icons/logo.svg'), 'sizes' => 'any', 'type' => 'image/svg+xml', 'purpose' => 'any'],
+                    ['src' => self::asset('icons/maskable-192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'],
+                    ['src' => self::asset('icons/maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+                ]
+            ),
             'shortcuts' => [
                 ['name' => 'Nuova pagina', 'url' => add_query_arg('do', 'new-page', $start)],
                 ['name' => 'Nuova attività', 'url' => add_query_arg('do', 'new-task', $start)],
@@ -228,6 +236,7 @@ class ZNK_App
             'shell' => self::url(''),
             'assets' => $assets,
             'icon' => self::asset('icons/icon-192.png'),
+            'badge' => self::asset('icons/badge-96.png'),
             'hashes' => self::hashes(),
             'shell_hash' => base64_encode(hash('sha256', self::shell_html(), true)),
         ];
