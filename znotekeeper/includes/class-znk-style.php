@@ -40,9 +40,9 @@ class ZNK_Style
             'ink' => '',
             'font_body' => '',
             'font_head' => '',
-            'logo' => 'icon',      // icon = icona del sito (se c'è) al posto di «ZN»; text = «ZN»
+            'logo' => 'app',       // app = logo di ZNoteKeeper; icon = icona del sito (se c'è); text = «ZN»
             'faces' => [],         // @font-face rilevati dalla home page (solo file dello stesso sito)
-        ], $s);
+        ], $s, isset($s['logo_v']) ? [] : ['logo' => 'app']); // dalla 1.14.0 il logo dell'app è quello nuovo, finché l'admin non sceglie
     }
 
     public static function save($in)
@@ -56,7 +56,8 @@ class ZNK_Style
         foreach (['font_body', 'font_head'] as $k) {
             $s[$k] = self::clean_family((string) ($in[$k] ?? ''));
         }
-        $s['logo'] = ($in['logo'] ?? '') === 'text' ? 'text' : 'icon';
+        $s['logo'] = in_array($in['logo'] ?? '', ['app', 'icon', 'text'], true) ? $in['logo'] : 'app';
+        $s['logo_v'] = 2;
         if (isset($in['faces'])) {
             $faces = is_string($in['faces']) ? json_decode($in['faces'], true) : $in['faces'];
             $s['faces'] = self::clean_faces(is_array($faces) ? $faces : []);
@@ -301,7 +302,8 @@ class ZNK_Style
                 }
             }
         }
-        $r['logo'] = $s['logo'] === 'icon' && function_exists('get_site_icon_url') ? get_site_icon_url(128) : '';
+        $r['logo'] = $s['logo'] === 'app' ? ZNK_URL . 'app/icons/logo.svg' : ($s['logo'] === 'icon' && function_exists('get_site_icon_url') ? get_site_icon_url(128) : '');
+        $r['logo_kind'] = $s['logo'];
         if ($r['logo'] && !self::same_site($r['logo'])) {
             $r['logo'] = '';
         }
@@ -425,7 +427,7 @@ class ZNK_Style
     {
         $r = self::resolved();
         if (!$r['custom']) {
-            return '';
+            return $r['logo'] && $r['logo_kind'] === 'app' ? self::app_logo_css('light', 'dark') : '';
         }
         $l = self::light_palette($r);
         $d = self::dark_palette($r);
@@ -442,7 +444,9 @@ class ZNK_Style
         $css .= ':root[data-theme="dark"]{' . self::vars($d) . '}';
         // sito scuro: chi sceglie «Chiaro» nell'app riceve una versione chiara con il colore principale del sito
         $css .= ':root[data-theme="light"]{' . self::vars(self::lum($l['surface']) < .18 ? self::generated_light($r) : $l) . '}';
-        if ($r['logo']) {
+        if ($r['logo'] && $r['logo_kind'] === 'app') {
+            $css .= self::app_logo_css($l['scheme'], $d['scheme']);
+        } elseif ($r['logo']) {
             $css .= '.boot .logo,.lock>.logo,.lock .logo:first-child{background:var(--surface) url("' . self::css_url(self::rel($r['logo'])) . '") center/cover no-repeat;color:transparent;font-size:0;box-shadow:0 0 0 1px var(--line)}';
         }
         return $css;
@@ -635,6 +639,21 @@ class ZNK_Style
     {
         $pp = wp_parse_url($u);
         return self::same_site($u) && !empty($pp['path']) ? $pp['path'] . (isset($pp['query']) ? '?' . $pp['query'] : '') : $u;
+    }
+
+    /** Logo di ZNoteKeeper nelle schermate di avvio e sblocco: versione chiara o scura secondo il tema. */
+    private static function app_logo_css($light_scheme, $dark_scheme)
+    {
+        $u = function ($scheme) {
+            return 'url("' . self::css_url(self::rel(ZNK_URL . 'app/icons/' . ($scheme === 'light' ? 'logo-light.svg' : 'logo.svg') . '?v=' . ZNK_VERSION)) . '")';
+        };
+        $sel = function ($pre) {
+            return implode(',', array_map(function ($s) use ($pre) { return $pre . ' ' . $s; }, ['.boot .logo', '.lock>.logo', '.lock .logo:first-child']));
+        };
+        return $sel(':root') . '{background:transparent ' . $u($light_scheme) . ' center/contain no-repeat;color:transparent;font-size:0}'
+            . '@media (prefers-color-scheme: dark){' . $sel(':root:not([data-theme="light"])') . '{background-image:' . $u($dark_scheme) . '}}'
+            . $sel(':root[data-theme="dark"]') . '{background-image:' . $u('dark') . '}'
+            . $sel(':root[data-theme="light"]') . '{background-image:' . $u('light') . '}';
     }
 
     private static function css_url($u)

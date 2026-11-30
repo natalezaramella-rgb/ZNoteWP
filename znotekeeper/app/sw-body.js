@@ -72,7 +72,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification('ZNoteKeeper', {
     body: 'Hai un\'attività in scadenza.',
     icon: ZNK.icon,
-    badge: ZNK.icon,
+    badge: ZNK.badge || ZNK.icon,
     tag: 'znk-due',
     renotify: true,
   }));
