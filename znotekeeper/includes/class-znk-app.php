@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
  */
 class ZNK_App
 {
-    const ROUTES = ['app', 'sw', 'manifest', 'pair', 'recover'];
+    const ROUTES = ['app', 'sw', 'manifest', 'pair', 'recover', 'google'];
 
     public static function init()
     {
@@ -42,6 +42,7 @@ class ZNK_App
         add_rewrite_rule('^znotekeeper/manifest\.webmanifest$', 'index.php?znk=manifest', 'top');
         add_rewrite_rule('^znotekeeper/pair/?$', 'index.php?znk=pair', 'top');
         add_rewrite_rule('^znotekeeper/recover/?$', 'index.php?znk=recover', 'top');
+        add_rewrite_rule('^znotekeeper/google/?$', 'index.php?znk=google', 'top');
     }
 
     public static function pretty()
@@ -55,7 +56,7 @@ class ZNK_App
         if (self::pretty()) {
             return home_url('/znotekeeper/' . $path);
         }
-        $map = ['' => 'app', 'pair/' => 'pair', 'recover/' => 'recover', 'sw.js' => 'sw', 'manifest.webmanifest' => 'manifest'];
+        $map = ['' => 'app', 'pair/' => 'pair', 'recover/' => 'recover', 'google/' => 'google', 'sw.js' => 'sw', 'manifest.webmanifest' => 'manifest'];
         return add_query_arg('znk', isset($map[$path]) ? $map[$path] : 'app', home_url('/'));
     }
 
@@ -75,7 +76,7 @@ class ZNK_App
         header('Referrer-Policy: no-referrer');
         header('X-Frame-Options: DENY');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://tasks.googleapis.com; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     }
 
     public static function asset($rel)
@@ -93,7 +94,7 @@ class ZNK_App
             'vendor/turndown-plugin-gfm.js',
             'js/main.js', 'js/db.js', 'js/crypto.js', 'js/api.js', 'js/store.js', 'js/ui.js', 'js/md.js',
             'js/editor.js', 'js/draw.js', 'js/notes.js', 'js/tasks.js', 'js/search.js', 'js/settings.js',
-            'js/lock.js', 'js/zip.js', 'js/datepicker.js', 'js/icons.js', 'js/mailin.js', 'js/transfer.js', 'js/ctx.js', 'js/access.js', 'js/secrets.js', 'js/vault.js', 'js/share.js', 'js/mfa.js', 'js/zlock.js', 'js/ntree.js', 'js/struct.js', 'js/attach.js', 'vault.css',
+            'js/lock.js', 'js/zip.js', 'js/datepicker.js', 'js/icons.js', 'js/mailin.js', 'js/transfer.js', 'js/ctx.js', 'js/access.js', 'js/secrets.js', 'js/vault.js', 'js/share.js', 'js/mfa.js', 'js/zlock.js', 'js/ntree.js', 'js/struct.js', 'js/attach.js', 'js/gtasks.js', 'vault.css',
             'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
         ];
     }
@@ -105,6 +106,7 @@ class ZNK_App
             'rest' => esc_url_raw(rest_url('znk/v1/')),
             'app' => self::url(''),
             'pair' => self::url('pair/'),
+            'google' => self::url('google/'),
             'sw' => self::url('sw.js'),
             'assets' => ZNK_URL . 'app/',
             'site' => wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES),
@@ -258,6 +260,11 @@ class ZNK_App
             echo '<a class="btn ghost" href="' . esc_url(home_url('/')) . '">Torna al sito</a>';
         }
         echo '</section></div><script type="module" src="' . esc_url(self::asset('js/pair.js')) . '"></script></body></html>';
+    }
+
+    public static function route_google()
+    {
+        ZNK_GTasks::route_callback();
     }
 
     public static function route_recover()

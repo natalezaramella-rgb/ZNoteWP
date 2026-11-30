@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.12.0
+Stable tag: 1.13.0
 License: GPLv2 or later
 
 Taccuino (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -81,6 +81,16 @@ L'email parte da WordPress (wp_mail) con il nome e l'indirizzo mittente scelti n
 L'app prende da sola colori e caratteri dal tema del sito: stili globali dei temi a blocchi (theme.json e modifiche fatte nell'Editor del sito), tavolozza del tema, Astra, GeneratePress, Kadence, OceanWP e lo sfondo del Personalizza. Da sfondo, testo e colore principale ricava la versione chiara e quella scura con contrasto leggibile. Anche la pagina dei dati di accesso per i clienti usa questi colori.
 
 In Utenti › ZNoteKeeper › Aspetto l'amministratore vede cosa è stato trovato, può correggere ogni valore, scegliere l'icona del sito come logo, tornare ai colori originali di ZNoteKeeper e usare «Rileva dalla home page» per i temi costruiti con page builder. I caratteri si usano solo se i loro file stanno sul sito stesso: l'app non carica risorse esterne. Se il tema usa Google Fonts, il pulsante «Ospita i caratteri sul sito» li scarica una volta in wp-content/uploads/znotekeeper-fonts/ e l'app li usa da lì, senza contattare Google.
+
+== Google Tasks ==
+
+Sincronizzazione nei due sensi di elenchi e attività con Google Tasks (titolo, note, completata, data, sotto-attività, ordine, spostamenti tra elenchi, eliminazioni).
+
+* Configurazione (amministratore): Utenti › ZNoteKeeper › Google Tasks. Serve un client OAuth «Applicazione web» di Google Cloud con l'API Google Tasks attiva e, come URI di reindirizzamento, l'indirizzo mostrato in quella pagina.
+* Ogni utente collega il proprio account da Impostazioni › Google Tasks e può escludere singoli elenchi.
+* La sincronizzazione avviene nel browser mentre l'app è aperta e sbloccata (ogni 3 minuti e dopo ogni modifica): il sito non vede le attività. Il token di rinnovo di Google è conservato cifrato tra i dati dell'utente; il sito lo inoltra a Google solo per rinnovare l'accesso, senza salvarlo.
+* Su Google gli elenchi sincronizzati sono in chiaro. Tag, stella, colori, ora, ripetizioni, allegati e disegni restano solo in ZNoteKeeper.
+* Conflitti: vince la modifica più recente; se le note cambiano da entrambe le parti si tengono tutti e due i testi. Ciò che viene eliminato da una parte va nel cestino dell'altra (o viene eliminato su Google), a meno che nel frattempo sia stato modificato: allora la modifica vince.
 
 == Notifiche ==
 

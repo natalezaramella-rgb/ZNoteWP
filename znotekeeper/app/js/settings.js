@@ -13,6 +13,7 @@ import { exportBackup, restoreBackup, exportMarkdown } from './transfer.js';
 import { unb64 } from './crypto.js';
 import { scheduleLocalReminders } from './tasks.js';
 import * as Z from './zlock.js';
+import * as G from './gtasks.js';
 
 let mailInfo = null;
 let local = { pin: false, bio: false, bioOk: false };
@@ -35,6 +36,7 @@ export function render(el) {
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
     loadLocal().then(() => paint(el));
+    G.onInfo(() => { if (el.isConnected && !(el.contains(document.activeElement) && document.activeElement.matches('input[type=email],input[type=text]'))) paint(el); });
     if (!S.offline) api('GET', 'mail').then(m => { mailInfo = m; paint(el); }).catch(() => {});
   }
   if (el.contains(document.activeElement) && document.activeElement.matches('input[type=email],input[type=text]')) return;
@@ -74,6 +76,8 @@ function paint(el) {
         ${row('', 'Indirizzo compromesso o pieno di spam?', 'Generane uno nuovo: quello vecchio smette subito di funzionare.', btn('mail-regen', 'Rigenera'))}
         <div class="srow"><div class="hint">L'email viaggia in chiaro dal tuo provider fino al sito; lì viene subito chiusa con la tua chiave pubblica e cancellata dalla casella. Da quel momento può leggerla solo chi conosce la tua password.</div></div>
       </div></div>
+
+      <div class="sect"><h3>Google Tasks</h3><div class="card">${gtasksHTML(me, lists)}</div></div>
 
       <div class="sect"><h3>Sicurezza</h3><div class="card">
         ${row('lock', 'Blocco automatico', 'Dopo questo tempo senza attività l\'app si richiude.', `<select id="autolock"><option value="0">Subito</option><option value="1">1 minuto</option><option value="5">5 minuti</option><option value="15">15 minuti</option><option value="60">1 ora</option></select>`)}
@@ -135,6 +139,7 @@ async function onChange(e) {
   const el = t.closest('[data-pane]') || document;
   if (t.id === 'theme') { localStorage.setItem('znk-theme', t.value); applyTheme(); return; }
   if (t.id === 'zmin') { await Z.setMinutes(+t.value); return; }
+  if (t.dataset.gskip) { if (store.canWrite()) { await G.setSkip(t.dataset.gskip, !t.checked); paint(el); } return; }
   if (t.id === 'zbio') { t.checked = !t.checked; if (await Z.toggleBio(!local.zbio)) local.zbio = !local.zbio; paint(el); return; }
   if (t.id === 'autolock') { if (store.canWrite()) store.update('settings', d => { d.autolock = +t.value; }); return; }
   if (t.id === 'mMode') {
@@ -203,6 +208,23 @@ async function toggleNotify(on) {
   scheduleLocalReminders();
 }
 
+function gtasksHTML(me, lists) {
+  if (!G.available()) return row('tasks', 'Sincronizzazione con Google Tasks', 'Non ancora configurata sul sito: l\'amministratore deve inserire il client OAuth di Google in Utenti › ZNoteKeeper › Google Tasks.' + (me.user && me.user.admin ? ` <a href="${esc(me.user.admin_url + '&tab=gtasks')}" target="_blank" rel="noopener">Apri ↗</a>` : ''));
+  const st = G.state() || {};
+  const priv = '<div class="srow"><div class="hint">Gli elenchi sincronizzati si trovano anche su Google <b>in chiaro</b> (titoli, note, scadenze). Tag, stella, colori, ora, ripetizioni, allegati e disegni restano solo qui. La sincronizzazione avviene mentre l\'app è aperta e sbloccata su un tuo dispositivo; il sito non vede le attività.</div></div>';
+  if (!G.connected()) {
+    return row('tasks', 'Sincronizza con Google Tasks', st.broken ? '<b>Google ha revocato l\'accesso</b> (o il consenso è scaduto): collega di nuovo l\'account.' : 'Le attività e gli elenchi restano allineati nei due sensi con il tuo account Google.', '<button class="btn primary small needs-net" data-a="gt-connect">Collega</button>') + priv;
+  }
+  const inf = G.info;
+  const skip = new Set(st.skip || []);
+  const when = inf.running ? 'Sincronizzazione in corso…' : inf.err ? `<span style="color:var(--danger,#c33)">${esc(inf.err)}</span>` : inf.last ? `Ultima sincronizzazione: ${esc(fmtWhen(inf.last.toISOString()))}${inf.stats && (inf.stats.up || inf.stats.down) ? ` · ${inf.stats.up} inviate, ${inf.stats.down} ricevute` : ''}` : st.last ? `Ultima sincronizzazione: ${esc(fmtWhen(st.last))}` : 'Collegato: la prima sincronizzazione parte tra poco.';
+  return row('tasks', 'Collegato a Google Tasks', when, `${btn('gt-sync', 'Sincronizza ora')}`)
+    + `<div class="srow"><div class="grow"><div class="lab">Elenchi da sincronizzare</div><div class="hint">Togli la spunta per tenere un elenco solo in ZNoteKeeper. Gli elenchi nuovi su Google arrivano qui da soli.</div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${lists.map(l => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-gskip="${l.id}" ${skip.has(l.id) ? '' : 'checked'} class="needs-net">${esc(l.d.title || 'Senza titolo')}</label>`).join('') || '<span class="hint">Nessun elenco.</span>'}</div></div></div>`
+    + row('', 'Scollega l\'account Google', 'Elenchi e attività restano qui e su Google, ma smettono di sincronizzarsi.', btn('gt-off', 'Scollega'))
+    + priv;
+}
+
 async function onClick(e) {
   const b = e.target.closest('[data-a]');
   if (!b) return;
@@ -212,6 +234,14 @@ async function onClick(e) {
     switch (a) {
       case 'lock': app.lock(); break;
       case 'z-on': await Z.enableFlow(); paint(el); break;
+      case 'gt-connect':
+        if (!await confirmDialog('Collegare Google Tasks?', 'Gli elenchi sincronizzati saranno anche sul tuo account Google, leggibili da Google (non cifrati). Potrai escludere singoli elenchi o scollegare quando vuoi.', { ok: 'Continua' })) break;
+        G.connect();
+        break;
+      case 'gt-sync': G.syncNow().catch(() => {}); break;
+      case 'gt-off':
+        if (await confirmDialog('Scollegare Google Tasks?', 'Elenchi e attività restano qui e su Google, ma smettono di sincronizzarsi.', { ok: 'Scollega', danger: true })) { await G.disconnect(); toast('Google Tasks scollegato.'); paint(el); }
+        break;
       case 'z-lock': await app.zrelock(true); paint(el); break;
       case 'z-change': await Z.changeFlow(); break;
       case 'z-code': await Z.newCodeFlow(); break;

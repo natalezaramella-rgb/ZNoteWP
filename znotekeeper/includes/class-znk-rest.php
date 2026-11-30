@@ -99,6 +99,9 @@ class ZNK_REST
         self::r('/mail/regenerate', 'POST', [$c, 'mail_regenerate']);
         self::r('/mail/test', 'POST', [$c, 'mail_test']);
 
+        self::r('/gtasks/token', 'POST', ['ZNK_GTasks', 'token']);
+        self::r('/gtasks/revoke', 'POST', ['ZNK_GTasks', 'revoke']);
+
         self::r('/push', 'POST', [$c, 'push_subscribe']);
         self::r('/push', 'DELETE', [$c, 'push_unsubscribe'], 'device');
     }
@@ -166,6 +169,7 @@ class ZNK_REST
             'wait' => ZNK_Auth::throttle($u) ? max(0, strtotime($u->next_try_at . ' UTC') - time()) : 0,
             'mail' => ZNK_Mail::address_for($u),
             'push_key' => ZNK_Push::public_key(),
+            'gtasks' => ZNK_GTasks::client_id(),
             'time' => time(),
         ];
     }

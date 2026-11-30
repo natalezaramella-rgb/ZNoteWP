@@ -653,22 +653,25 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !e.defaultPrevented && app.desk && app.R && app.R.view === 'tasks' && app.R.task && !isOverlayOpen()) app.go({ task: null });
 });
 
+/** Attività ricorrente completata: crea subito la successiva (anche quando la completa Google Tasks). */
+export function spawnRepeat(t) {
+  if (!(t.d.repeat && t.d.repeat.every && t.d.repeat.every !== 'none') || isSub(t)) return null;
+  const base = (t.d.due && t.d.due.date) || isoDay(new Date());
+  const due = { date: nextDate(base, t.d.repeat), time: t.d.due ? t.d.due.time : null };
+  const nextId = uuid();
+  const nd = { ...structuredClone(t.d), due, drawings: [], mail: null, g: null };
+  store.save(nextId, { kind: 'task', parent_id: t.parent_id, sort: t.sort + 0.5, d: nd, ...plainDue(due), completed: false });
+  for (const s of subs(t.id)) store.save(uuid(), { kind: 'task', parent_id: nextId, sort: s.sort, d: { ...structuredClone(s.d), due: null, g: null }, completed: false });
+  return nextId;
+}
+
 export async function toggle(id) {
   if (!store.canWrite()) return;
   const t = store.get(id);
   if (!t) return;
   const was = t.completed;
   const ops = [{ id, completed: !was }];
-  let nextId = null;
-  if (!was && t.d.repeat && t.d.repeat.every && t.d.repeat.every !== 'none' && !isSub(t)) {
-    // Attività ricorrente: compare subito la successiva.
-    const base = (t.d.due && t.d.due.date) || isoDay(new Date());
-    const due = { date: nextDate(base, t.d.repeat), time: t.d.due ? t.d.due.time : null };
-    nextId = uuid();
-    const nd = { ...structuredClone(t.d), due, drawings: [], mail: null };
-    store.save(nextId, { kind: 'task', parent_id: t.parent_id, sort: t.sort + 0.5, d: nd, ...plainDue(due), completed: false });
-    for (const s of subs(id)) store.save(uuid(), { kind: 'task', parent_id: nextId, sort: s.sort, d: { ...structuredClone(s.d), due: null }, completed: false });
-  }
+  const nextId = was ? null : spawnRepeat(t);
   await store.batch(ops);
   if (!was) toast(nextId ? `Completata. Prossima: ${fmtDay(store.get(nextId).d.due.date)}` : 'Attività completata', 'Annulla', () => {
     store.batch([{ id, completed: false }]);

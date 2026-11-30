@@ -18,6 +18,7 @@ import * as secrets from './secrets.js';
 import * as vault from './vault.js';
 import * as zlock from './zlock.js';
 import { importInbox } from './mailin.js';
+import * as gtasks from './gtasks.js';
 
 const root = document.getElementById('app');
 const mq = matchMedia('(min-width: 900px)');
@@ -163,6 +164,7 @@ async function enter({ readonly, fresh }) {
   startPolling();
   startAutolock();
   tasks.scheduleLocalReminders();
+  if (!app.readonly) { gtasks.finishConnect().catch(() => {}); setTimeout(() => gtasks.tick(), 3000); }
 }
 
 async function createDefaults() {
@@ -181,6 +183,7 @@ function startPolling() {
       if (ok && S.inbox) importInbox();
       if (ok && app.R && app.R.view === 'vault' && store.zOpen()) vault.refresh();
       if (ok && app.readonly) { app.readonly = false; toast('Di nuovo online: puoi modificare le note.'); }
+      if (ok) gtasks.tick();
     } catch (e) { /* */ }
   }, 25000);
 }
@@ -248,6 +251,7 @@ app.lock = async (expired = false, { auto = false } = {}) => {
   closeOverlay();
   if (!expired) api('POST', 'lock', {}, { quiet: true }).catch(() => {});
   setSession(null);
+  gtasks.forget();
   store.forgetMemory();
   started = false;
   clearInterval(pollT);

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       ZNoteKeeper
  * Description:       Taccuino e attività riservati per gli utenti abilitati: dati cifrati nel browser, app installabile (PWA) su telefono e PC, email → nota.
- * Version:           1.12.0
+ * Version:           1.13.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Zaramella
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZNK_VERSION', '1.12.0');
+define('ZNK_VERSION', '1.13.0');
 define('ZNK_DB_VERSION', '2');
 define('ZNK_FILE', __FILE__);
 define('ZNK_DIR', plugin_dir_path(__FILE__));
@@ -37,6 +37,7 @@ require_once ZNK_DIR . 'includes/class-znk-cron.php';
 require_once ZNK_DIR . 'includes/class-znk-access.php';
 require_once ZNK_DIR . 'includes/class-znk-vault.php';
 require_once ZNK_DIR . 'includes/class-znk-mfa.php';
+require_once ZNK_DIR . 'includes/class-znk-gtasks.php';
 
 register_activation_hook(__FILE__, function () {
     ZNK_DB::install();

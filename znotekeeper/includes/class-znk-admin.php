@@ -20,6 +20,7 @@ class ZNK_Admin
         add_action('admin_post_znk_mail_check', [__CLASS__, 'handle_mail_check']);
         add_action('admin_post_znk_style', [__CLASS__, 'handle_style']);
         add_action('admin_post_znk_fonts', [__CLASS__, 'handle_fonts']);
+        add_action('admin_post_znk_gtasks', [__CLASS__, 'handle_gtasks']);
         add_filter('plugin_action_links_' . plugin_basename(ZNK_FILE), function ($links) {
             array_unshift($links, '<a href="' . esc_url(admin_url('users.php?page=znotekeeper')) . '">Utenti</a>');
             $links[] = '<a href="' . esc_url(ZNK_App::url('')) . '">Apri app</a>';
@@ -89,6 +90,25 @@ class ZNK_Admin
         self::back(['znk_msg' => 'mailsaved', 'tab' => 'mail']);
     }
 
+    public static function handle_gtasks()
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die('Non autorizzato.');
+        }
+        check_admin_referer('znk_gtasks');
+        $in = wp_unslash($_POST);
+        $cid = trim(sanitize_text_field($in['client_id'] ?? ''));
+        if ($cid !== '' && !preg_match('/^[A-Za-z0-9._-]{10,200}\.apps\.googleusercontent\.com$/', $cid)) {
+            self::back(['znk_msg' => 'gbad', 'tab' => 'gtasks']);
+        }
+        $sec = trim((string) ($in['secret'] ?? ''));
+        if ($sec !== '' && !preg_match('/^[A-Za-z0-9_-]{10,200}$/', $sec)) {
+            self::back(['znk_msg' => 'gbad', 'tab' => 'gtasks']);
+        }
+        ZNK_GTasks::save_settings($cid, $sec);
+        self::back(['znk_msg' => 'gsaved', 'tab' => 'gtasks']);
+    }
+
     public static function handle_style()
     {
         if (!current_user_can('manage_options')) {
@@ -142,7 +162,7 @@ class ZNK_Admin
             return;
         }
         global $wpdb;
-        $tab = isset($_GET['tab']) && in_array($_GET['tab'], ['mail', 'style'], true) ? $_GET['tab'] : 'users';
+        $tab = isset($_GET['tab']) && in_array($_GET['tab'], ['mail', 'style', 'gtasks'], true) ? $_GET['tab'] : 'users';
         $msgs = [
             'enabled' => 'Utente abilitato. Riceverà un\'email di invito.',
             'disabled' => 'Utente disabilitato: i suoi dispositivi sono stati scollegati. I dati restano cifrati.',
@@ -153,15 +173,24 @@ class ZNK_Admin
             'stylesaved' => 'Aspetto salvato. Gli utenti lo vedono alla prossima apertura dell\'app (a volte serve ricaricare due volte).',
             'checked' => 'Controllo della casella eseguito.',
             'nouser' => 'Utente non trovato.',
+            'gsaved' => 'Impostazioni di Google Tasks salvate.',
+            'gbad' => 'ID o segreto del client non validi: copiali di nuovo da Google Cloud.',
         ];
         $m = isset($_GET['znk_msg']) ? sanitize_key($_GET['znk_msg']) : '';
         echo '<div class="wrap"><h1>ZNoteKeeper</h1>';
         if ($m && isset($msgs[$m])) {
-            echo '<div class="notice ' . ($m === 'confirm' ? 'notice-error' : 'notice-success') . ' is-dismissible"><p>' . esc_html($msgs[$m]) . '</p></div>';
+            echo '<div class="notice ' . (in_array($m, ['confirm', 'gbad'], true) ? 'notice-error' : 'notice-success') . ' is-dismissible"><p>' . esc_html($msgs[$m]) . '</p></div>';
         }
         echo '<nav class="nav-tab-wrapper"><a class="nav-tab ' . ($tab === 'users' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper')) . '">Utenti</a>';
         echo '<a class="nav-tab ' . ($tab === 'mail' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=mail')) . '">Email → nota</a>';
-        echo '<a class="nav-tab ' . ($tab === 'style' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=style')) . '">Aspetto</a></nav>';
+        echo '<a class="nav-tab ' . ($tab === 'style' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=style')) . '">Aspetto</a>';
+        echo '<a class="nav-tab ' . ($tab === 'gtasks' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=gtasks')) . '">Google Tasks</a></nav>';
+
+        if ($tab === 'gtasks') {
+            self::gtasks_tab();
+            echo '</div>';
+            return;
+        }
 
         if ($tab === 'style') {
             self::style_tab();
@@ -397,5 +426,24 @@ JS;
         }
         echo '<p class="description">WP-Cron parte solo quando qualcuno visita il sito. Per controlli regolari aggiungi un cron di sistema che chiami <code>' . esc_html(site_url('wp-cron.php')) . '</code> ogni 5 minuti.</p>';
         echo '</div>';
+    }
+
+    private static function gtasks_tab()
+    {
+        $c = ZNK_GTasks::settings();
+        $ok = (bool) ZNK_GTasks::client_id();
+        echo '<div style="max-width:820px">';
+        echo '<p>Gli utenti possono sincronizzare le loro Attività con Google Tasks (nei due sensi). La sincronizzazione avviene nel loro browser mentre l\'app è aperta e sbloccata: il sito non vede le attività. Gli elenchi sincronizzati però si trovano anche su Google, <b>in chiaro</b>.</p>';
+        echo '<p><b>Cosa serve:</b> un client OAuth di Google («Applicazione web») con l\'API Google Tasks attiva. In Google Cloud Console: crea un progetto, attiva <i>Google Tasks API</i>, configura la schermata di consenso (tipo Esterno, poi «Pubblica app» perché il collegamento non scada ogni 7 giorni), crea le credenziali «ID client OAuth» di tipo Applicazione web e aggiungi come URI di reindirizzamento autorizzato quello qui sotto.</p>';
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+        wp_nonce_field('znk_gtasks');
+        echo '<input type="hidden" name="action" value="znk_gtasks"><table class="form-table" role="presentation">';
+        echo '<tr><th>Stato</th><td>' . ($ok ? '<b style="color:#1a7f37">Configurato</b>: gli utenti trovano «Google Tasks» nelle Impostazioni dell\'app.' : 'Non configurato.') . '</td></tr>';
+        echo '<tr><th>URI di reindirizzamento</th><td><code style="word-break:break-all">' . esc_html(ZNK_GTasks::redirect_uri()) . '</code><p class="description">Da incollare in Google Cloud › Credenziali › il tuo client › URI di reindirizzamento autorizzati.</p></td></tr>';
+        echo '<tr><th>ID client</th><td><input class="large-text" name="client_id" value="' . esc_attr($c['client_id']) . '" placeholder="123456789-abc….apps.googleusercontent.com" autocomplete="off"><p class="description">Lascia vuoto e salva per spegnere la sincronizzazione per tutti.</p></td></tr>';
+        echo '<tr><th>Segreto client</th><td><input type="password" class="regular-text" name="secret" value="" autocomplete="new-password" placeholder="' . ($c['secret'] !== '' ? '•••••••• (salvato, lascia vuoto per non cambiarlo)' : 'GOCSPX-…') . '"><p class="description">Conservato cifrato con la chiave del sito. Serve solo al sito per rinnovare l\'accesso a Google per conto dell\'utente.</p></td></tr>';
+        echo '</table>';
+        submit_button('Salva');
+        echo '</form></div>';
     }
 }
