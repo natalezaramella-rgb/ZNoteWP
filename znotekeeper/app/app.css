@@ -969,3 +969,7 @@ button.chip.tag:hover{filter:brightness(.96)}
 .opt .chip.tag{margin-right:6px}
 .tsec .tcbtn{float:right;min-height:0;padding:0;font-size:12px;text-transform:none;letter-spacing:0}
 .ptags .tcbtn{min-height:24px;padding:0 4px;font-size:12.5px}
+/* Allegati nei progetti */
+.pnatts{padding:0 10px 10px}
+.pnac{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:12px;flex:none}
+.pnac .i{width:13px;height:13px}

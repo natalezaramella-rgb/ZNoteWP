@@ -10,6 +10,7 @@ import { Editor, toolbarHTML } from './editor.js';
 import { mdText, normTag } from './md.js';
 import { uuid } from './crypto.js';
 import { drawFor, openRef } from './notes.js';
+import { attsHTML, attClick, bindDropZone } from './attach.js';
 import { tc, pickTagColor, manageTagColors, PALETTE, colorCss } from './tagcolor.js';
 import { taskTagCounts } from './tasks.js';
 
@@ -809,6 +810,7 @@ export function renderDetail(el, id) {
       <div class="psec"><h4>Dettagli</h4><div class="pprops" id="pProps"></div></div>
       <div class="psec"><h4>${ic('tag', 'sm')}Tag</h4><div class="tagedit"><span id="pTagChips"></span>
         <input type="text" id="pTagIn" class="needs-net" list="pTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${off ? 'readonly' : ''}><datalist id="pTagList"></datalist></div></div>
+      <div class="psec"><h4>${ic('link', 'sm')}Allegati <span class="cnt" id="pACount"></span></h4><div id="pAtts"></div></div>
       <div class="psec"><h4>Note e idee <span class="cnt" id="pNCount"></span></h4>
         <div class="pnew needs-net"><input id="pNewNote" placeholder="Nuova idea o nota, poi Invio" aria-label="Nuova nota o idea" autocomplete="off" enterkeyhint="done">
           <select id="pNewKind" aria-label="Tipo">${Object.entries(KINDS).map(([k, [, l]]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
@@ -844,7 +846,9 @@ export function renderDetail(el, id) {
     store.create('pnote', id, { k: $('#pNewKind', el).value, t: v, md: '', done: false }, { first: true });
     e.target.value = '';
   });
-  el.onclick = e => onDetailClick(e, id);
+  // Gli allegati di una nota aperta appartengono alla nota, gli altri al progetto.
+  el.onclick = e => { const o = e.target.closest('[data-owner]'); if (attClick(e, o ? o.dataset.owner : id, openRef)) return; onDetailClick(e, id); };
+  bindDropZone(el, () => id);
   el.onchange = e => onDetailChange(e, id);
   updateDetail(p);
   if (focusTitle === id) { focusTitle = null; setTimeout(() => $('#pTitle', el).focus(), 30); }
@@ -887,12 +891,13 @@ function notesHTML(ns) {
       <div class="pnrow">
         <button class="pkind needs-net" data-a="${todo ? 'ndone' : 'nkind'}" aria-label="${todo ? (n.d.done ? 'Segna da fare' : 'Segna fatta') : 'Tipo: ' + lab}" title="${todo ? (n.d.done ? 'Fatta' : 'Da fare') : lab}">${ic(todo && n.d.done ? 'check' : icn, 'sm')}</button>
         <input class="pnt" data-nt="${n.id}" value="${esc(n.d.t || '')}" aria-label="${lab}" placeholder="${lab}" ${ro() ? 'readonly' : ''}>
+        ${!open && (n.d.atts || []).length ? `<span class="pnac" title="Allegati">${ic('link', 'sm')}${n.d.atts.length}</span>` : ''}
         <span class="pwhen">${n.created_at ? esc(fmtWhen(n.created_at)) : ''}</span>
         <button class="ib" data-a="nopen" aria-label="${open ? 'Chiudi i dettagli' : 'Dettagli'}" aria-expanded="${open}" title="Dettagli">${ic('chev', 'sm')}</button>
         <button class="ib needs-net" data-a="nmenu" aria-label="Azioni">${ic('more', 'sm')}</button>
       </div>
       ${!open && body ? `<div class="pnsnip">${esc(body.slice(0, 220))}</div>` : ''}
-      ${open ? '<div class="pned"><div class="pntools"></div><div class="pnmd"></div></div>' : ''}
+      ${open ? `<div class="pned"><div class="pntools"></div><div class="pnmd"></div></div><div class="pnatts" data-owner="${n.id}"></div>` : ''}
     </div>`;
   }).join('');
 }
@@ -912,7 +917,7 @@ function updateDetail(p) {
   $('#pNCount', el).textContent = ns.length || '';
   // Le note si ridisegnano solo se cambia qualcosa di visibile e non stai scrivendo in una di loro.
   const box = $('#pNotes', el);
-  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, openNote === n.id ? '1' : mdText(n.d.md || '').slice(0, 220)].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro();
+  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, (n.d.atts || []).length, openNote === n.id ? '1' : mdText(n.d.md || '').slice(0, 220)].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro();
   const ae = document.activeElement;
   const typing = ae && box.contains(ae) && ae.closest('input,textarea,select,[contenteditable=true]');
   if (sig !== P.sig && !typing) {
@@ -933,6 +938,11 @@ function updateDetail(p) {
       if (!ro()) { tools.innerHTML = toolbarHTML(true, 'inline'); $$('.etools', tools).forEach(b => P.editor.bindToolbar(b)); }
     }
   }
+  const ah = attsHTML(p), pa = $('#pAtts', el);
+  if (pa._h !== ah) { pa.innerHTML = ah; pa._h = ah; }
+  $('#pACount', el).textContent = ((d.atts || []).length) || '';
+  const on = openNote && store.get(openNote), na = on && $(`.pnatts[data-owner="${openNote}"]`, box);
+  if (na) { const h = attsHTML(on); if (na._h !== h) { na.innerHTML = h; na._h = h; } }
   $('#pMeta', el).textContent = `Creato ${fmtWhen(p.created_at)} · modificato ${fmtWhen(p.updated_at)}`;
   const crumb = $('.crumb', el);
   if (crumb) crumb.textContent = 'Progetti';
