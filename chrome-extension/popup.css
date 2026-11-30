@@ -32,3 +32,4 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--y);outline-offse
 footer{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px}
 a{color:var(--y)}
 @media (prefers-color-scheme: light){a{color:#7A5C00}}
+.ent .tg{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}.ent .tg span{font-size:11px;padding:1px 6px;border-radius:8px;background:rgba(127,127,127,.15)}

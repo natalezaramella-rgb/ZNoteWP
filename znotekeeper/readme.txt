@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.24.0
+Stable tag: 2.0.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -138,6 +138,19 @@ vale in Progetti, Attività e Diario ed è salvato cifrato nelle impostazioni.
 
 Dalla 1.20.0 anche i progetti e le loro note e idee hanno gli allegati (fino a 10 MB, cifrati nel browser),
 come attività e pagine del Diario; su PC si possono trascinare i file sul dettaglio.
+
+Versione 2.0.0 («I miei secrets»):
+- ricerca in tutti i secrets per titolo, nome utente, indirizzo e dominio, note, campi non nascosti, tag (#tag),
+  cartella e nomi degli allegati; più parole devono esserci tutte; accenti e maiuscole non contano;
+- tag colorati, barra dei tag sopra l'elenco (più tag insieme), «Gestisci tag» per colore, rinomina/unione e
+  rimozione da tutte le voci; i colori stanno in un elemento personale protetto dalla password dei segreti;
+- selezione multipla delle voci (anche dopo una ricerca o un filtro) per eliminarle o cambiarne i tag insieme;
+  nel cestino per ripristinarle o eliminarle definitivamente;
+- allegati nelle voci: ogni file ha una chiave AES-256 propria custodita solo dentro la voce cifrata, quindi chi
+  vede la voce condivisa può aprirlo e il sito conserva solo byte cifrati (tabella znk_vblobs);
+- immagini, allegati e disegni del Foglio segreto e dei Secrets clienti ricevono anche la cifratura della
+  password dei segreti (quelli già presenti vengono richiusi al primo sblocco);
+- estensione Chrome 2.0.0: la ricerca trova anche note e tag.
 
 == Disinstallazione ==
 

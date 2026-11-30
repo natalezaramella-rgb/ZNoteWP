@@ -50,6 +50,21 @@ async function open(zk) {
   // Dati rimasti senza la cifratura in più (attivazione interrotta, salvati da un'app vecchia): si richiudono ora.
   if (!S.offline) for (const it of store.unsealed()) store.save(it.id, { d: it.d, noversion: true }, { quiet: true }).catch(() => {});
   app.render();
+  if (!S.offline) sealOldBlobs().catch(e => console.warn('allegati', e));
+}
+
+/** 2.0.0: allegati, immagini e disegni delle sezioni protette caricati prima della 2.0 ricevono ora la cifratura in più. */
+async function sealOldBlobs() {
+  if (!store.zActive() || !S.zk) return;
+  const done = new Set((await kv.get('zblobs')) || []);
+  const list = [...S.items.values()].filter(it => (it.kind === 'blob' || it.kind === 'drawing') && !it.purged && store.zParent(it.parent_id) && !done.has(it.id + '@' + it.rev));
+  for (const it of list) {
+    if (!S.zk) return;
+    try { await store.resealBlob(it.id, S.zk); } catch (e) { console.warn('allegato', it.id, e); continue; }
+    const now = store.get(it.id);
+    if (now) done.add(now.id + '@' + now.rev);
+    await kv.set('zblobs', [...done]);
+  }
 }
 
 const unwrap = async (kek, box) => C.Space.open(await C.aesDec(kek, box, AAD));
@@ -280,6 +295,13 @@ async function reseal(toZk, note) {
       }));
       await api('POST', `items/${SID}/versions/reseal`, { list: part }, { quiet: true });
     }
+  }
+  // 2b) allegati, immagini e disegni dentro le sezioni protette (2.0.0)
+  const inner = [...S.items.values()].filter(it => (it.kind === 'blob' || it.kind === 'drawing') && !it.purged && it.parent_id && store.PROT.has((store.get(it.parent_id) || {}).kind));
+  let j = 0;
+  for (const it of inner) {
+    note(`Cifro allegati e immagini… ${++j}/${inner.length}`);
+    try { await store.resealBlob(it.id, toZk); } catch (e) { console.warn('allegato', it.id, e); }
   }
   // 3) chiavi private di «I miei secrets» (le voci condivise restano valide: le chiavi non cambiano)
   note('Cifro le chiavi di «I miei secrets»…');

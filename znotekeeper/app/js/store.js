@@ -62,7 +62,7 @@ export function settings() {
 // ---------- password dei segreti (1.10.0) ----------
 // Foglio segreto e Secrets clienti hanno, dentro la cifratura dello spazio, una seconda cifratura con una chiave
 // aperta solo dalla password dei segreti. Le chiavi private di «I miei secrets» sono chiuse allo stesso modo.
-export const PROT = new Set(['secret', 'access']);
+export const PROT = new Set(['secret', 'access', 'vprefs']);
 export const zActive = () => !!settings().zlock;
 export const zOpen = () => !zActive() || !!S.zk;
 
@@ -348,6 +348,50 @@ export async function batch(ops, deletedAt) {
 
 // ---------- dati grandi (immagini, allegati, disegni) ----------
 const urlCache = new Map();
+// 2.0.0: immagini, allegati e disegni dentro Foglio segreto e Secrets clienti hanno anche loro la cifratura
+// in più della password dei segreti (come il testo che li contiene). Formato: fuori la cifratura dello spazio
+// con meta {z:1}, dentro i byte cifrati con la chiave dei segreti.
+const zte = new TextEncoder(); const ztd = new TextDecoder();
+/** L'elemento padre è protetto dalla password dei segreti (e questa è attiva)? */
+export function zParent(parentId) {
+  const p = parentId && S.items.get(parentId);
+  return !!(p && PROT.has(p.kind) && zActive() && !S.zoff);
+}
+async function encBlob(id, meta, bytes, zk) {
+  if (!zk) return S.space.encBytes(id, meta, bytes);
+  const inner = await zk.encBytes(id, meta, bytes);
+  return S.space.encBytes(id, { z: 1 }, zte.encode(inner));
+}
+async function decBlob(id, raw) {
+  const out = await S.space.decBytes(id, raw);
+  if (!out.meta || !out.meta.z) return out;
+  if (!S.zk) throw new Error('La sezione protetta è bloccata: sbloccala per aprire l\'allegato.');
+  return S.zk.decBytes(id, ztd.decode(out.bytes));
+}
+/** Ricifra un allegato o un disegno con la chiave dei segreti (toZk) o solo con lo spazio (null). */
+export async function resealBlob(id, toZk) {
+  const it = S.items.get(id);
+  if (!it || it.purged) return false;
+  const raw = await fetchRaw(id);
+  if (!raw) return false;
+  let next;
+  if (it.kind === 'drawing') {
+    const d0 = await S.space.decItem(id, raw);
+    const isZ = !!(d0 && d0.z);
+    if (isZ === !!toZk) return false;
+    const d = isZ ? await S.zk.decItem(id, d0.z) : d0;
+    next = await S.space.encItem(id, toZk ? { z: await toZk.encItem(id, d) } : d);
+  } else {
+    const o = await S.space.decBytes(id, raw);
+    const isZ = !!(o.meta && o.meta.z);
+    if (isZ === !!toZk) return false;
+    const b = isZ ? await S.zk.decBytes(id, ztd.decode(o.bytes)) : o;
+    next = await encBlob(id, b.meta, b.bytes, toZk);
+  }
+  await save(id, { raw: next, d: it.d, noversion: true }, { quiet: true });
+  await idbBlobs.set(`${id}@${S.items.get(id).rev}`, next);
+  return true;
+}
 async function fetchRaw(id) {
   const it = S.items.get(id);
   const key = `${id}@${it ? it.rev : 0}`;
@@ -363,7 +407,7 @@ export async function blobURL(id) {
   if (urlCache.has(id)) return urlCache.get(id);
   const raw = await fetchRaw(id);
   if (!raw) throw new Error('vuoto');
-  const { meta, bytes } = await S.space.decBytes(id, raw);
+  const { meta, bytes } = await decBlob(id, raw);
   const u = URL.createObjectURL(new Blob([bytes], { type: meta.type || 'application/octet-stream' }));
   const out = { url: u, meta };
   urlCache.set(id, out);
@@ -371,11 +415,12 @@ export async function blobURL(id) {
 }
 export async function blobBytes(id) {
   const raw = await fetchRaw(id);
-  return S.space.decBytes(id, raw);
+  return decBlob(id, raw);
 }
 export async function putBlob(meta, bytes, parentId) {
   const id = uuid();
-  const raw = await S.space.encBytes(id, meta, bytes);
+  if (zParent(parentId) && !S.zk) throw new Error('La sezione protetta è bloccata: sbloccala per allegare.');
+  const raw = await encBlob(id, meta, bytes, zParent(parentId) ? S.zk : null);
   const it = { id, kind: 'blob', parent_id: parentId, sort: 0, d: { lazy: true, name: meta.name, type: meta.type, size: bytes.length }, rev: 0, lazy: true, created_at: new Date().toISOString() };
   S.items.set(id, it);
   urlCache.set(id, { url: URL.createObjectURL(new Blob([bytes], { type: meta.type })), meta });
@@ -390,13 +435,18 @@ export async function getDrawing(id) {
   const key = `${id}@${it ? it.rev : 0}`;
   if (drawCache.has(key)) return drawCache.get(key);
   const raw = await fetchRaw(id);
-  const d = await S.space.decItem(id, raw);
+  let d = await S.space.decItem(id, raw);
+  if (d && d.z) {
+    if (!S.zk) throw new Error('La sezione protetta è bloccata.');
+    d = await S.zk.decItem(id, d.z);
+  }
   drawCache.set(key, d);
   return d;
 }
 export async function saveDrawing(id, parentId, data) {
   const isNew = !S.items.get(id);
-  const raw = await S.space.encItem(id, data);
+  if (zParent(parentId) && !S.zk) throw new Error('La sezione protetta è bloccata: sbloccala per salvare il disegno.');
+  const raw = await S.space.encItem(id, zParent(parentId) ? { z: await S.zk.encItem(id, data) } : data);
   if (isNew) S.items.set(id, { id, kind: 'drawing', parent_id: parentId, sort: 0, rev: 0, lazy: true, d: { lazy: true }, created_at: new Date().toISOString() });
   await save(id, { kind: 'drawing', parent_id: parentId, raw, d: { lazy: true } });
   const rev = S.items.get(id).rev;

@@ -25,7 +25,9 @@ if (!defined('ABSPATH')) {
  */
 class ZNK_Vault
 {
-    const DB_VERSION = '1';
+    const DB_VERSION = '2';
+    const MAX_BLOB = 15 * 1024 * 1024; // allegato cifrato (10 MB di file in base64 + margine)
+    const MAX_BLOBS = 40; // allegati per voce
     const MAX_DATA = 256 * 1024;
     const MAX_MEMBERS = 50;
 
@@ -85,13 +87,26 @@ class ZNK_Vault
   PRIMARY KEY  (entry_id,user_id),
   KEY user_id (user_id)
 ) $c;");
+        // Allegati delle voci (2.0.0): byte cifrati nel browser con una chiave propria del file,
+        // che sta solo dentro il contenuto cifrato della voce. Qui il sito vede solo dimensione e voce.
+        $b = self::t('vblobs');
+        dbDelta("CREATE TABLE $b (
+  id VARCHAR(40) NOT NULL,
+  entry_id VARCHAR(40) NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  size INT UNSIGNED NOT NULL DEFAULT 0,
+  data LONGTEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY  (id),
+  KEY entry_id (entry_id)
+) $c;");
         update_option('znk_vault_db', self::DB_VERSION);
     }
 
     public static function drop()
     {
         global $wpdb;
-        foreach (['vkeys', 'ventries', 'vaccess'] as $n) {
+        foreach (['vkeys', 'ventries', 'vaccess', 'vblobs'] as $n) {
             $wpdb->query('DROP TABLE IF EXISTS ' . self::t($n));
         }
         delete_option('znk_vault_db');
@@ -105,6 +120,7 @@ class ZNK_Vault
         $ids = $wpdb->get_col($wpdb->prepare('SELECT id FROM ' . self::t('ventries') . ' WHERE owner_id = %d', $uid));
         foreach ($ids as $id) {
             $wpdb->delete(self::t('vaccess'), ['entry_id' => $id]);
+            $wpdb->delete(self::t('vblobs'), ['entry_id' => $id]);
         }
         $wpdb->delete(self::t('ventries'), ['owner_id' => $uid]);
         $wpdb->delete(self::t('vaccess'), ['user_id' => $uid]);
@@ -140,6 +156,9 @@ class ZNK_Vault
         self::r("/vault/$id/mine", 'PUT', 'mine');
         self::r("/vault/$id/mine", 'DELETE', 'leave');
         self::r("/vault/$id/trash", 'POST', 'trash');
+        self::r("/vault/$id/blobs/(?P<bid>[A-Za-z0-9_-]{1,40})", 'GET', 'blob_get');
+        self::r("/vault/$id/blobs/(?P<bid>[A-Za-z0-9_-]{1,40})", 'PUT', 'blob_put');
+        self::r("/vault/$id/blobs/(?P<bid>[A-Za-z0-9_-]{1,40})", 'DELETE', 'blob_del');
     }
 
     private static function err($code, $msg, $status = 400, $extra = [])
@@ -694,7 +713,83 @@ class ZNK_Vault
             return self::err('znk_forbidden', 'Solo il proprietario può eliminare la voce.', 403);
         }
         $wpdb->delete(self::t('vaccess'), ['entry_id' => $e->id]);
+        $wpdb->delete(self::t('vblobs'), ['entry_id' => $e->id]);
         $wpdb->delete(self::t('ventries'), ['id' => $e->id]);
+        return ['ok' => true];
+    }
+
+    // ---------- allegati (2.0.0) ----------
+    private static function blob_row($eid, $bid)
+    {
+        global $wpdb;
+        return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . self::t('vblobs') . ' WHERE id = %s AND entry_id = %s', $bid, $eid));
+    }
+
+    /** Legge un allegato: solo chi vede la voce (e non nel cestino, salvo il proprietario). */
+    public static function blob_get($req, $ctx)
+    {
+        $uid = self::uid($ctx);
+        $id = (string) $req['id'];
+        $e = self::entry($id);
+        $a = $e ? self::my_access($id, $uid) : null;
+        if (!$a || ($e->trashed_at && (int) $e->owner_id !== $uid)) {
+            return self::err('znk_404', 'Allegato non trovato.', 404);
+        }
+        $b = self::blob_row($id, (string) $req['bid']);
+        if (!$b) {
+            return self::err('znk_404', 'Allegato non trovato.', 404);
+        }
+        return ['id' => $b->id, 'data' => $b->data];
+    }
+
+    /** Carica un allegato: proprietario o «può modificare». Un allegato già presente non si sovrascrive. */
+    public static function blob_put($req, $ctx)
+    {
+        global $wpdb;
+        $uid = self::uid($ctx);
+        $id = (string) $req['id'];
+        $bid = (string) $req['bid'];
+        $e = self::entry($id);
+        $a = $e ? self::my_access($id, $uid) : null;
+        if (!$a) {
+            return self::err('znk_404', 'Voce non trovata.', 404);
+        }
+        if ($a->perm === 'read') {
+            return self::err('znk_readonly', 'Questa voce ti è stata condivisa in sola lettura.', 403);
+        }
+        if ($e->trashed_at) {
+            return self::err('znk_trashed', 'La voce è nel cestino.', 409);
+        }
+        $p = self::json($req);
+        $data = isset($p['data']) ? $p['data'] : null;
+        if (!is_string($data) || strlen($data) < 20 || strlen($data) > self::MAX_BLOB || !preg_match('/^v1\.[A-Za-z0-9+\/=_-]+$/', $data)) {
+            return self::err('znk_bad', 'Allegato non valido o troppo grande.');
+        }
+        if (self::blob_row($id, $bid)) {
+            return self::err('znk_conflict', 'Allegato già presente.', 409);
+        }
+        $n = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . self::t('vblobs') . ' WHERE entry_id = %s', $id));
+        if ($n >= self::MAX_BLOBS) {
+            return self::err('znk_too_many', 'Troppi allegati per questa voce.', 409);
+        }
+        $ok = $wpdb->insert(self::t('vblobs'), ['id' => $bid, 'entry_id' => $id, 'user_id' => $uid, 'size' => strlen($data), 'data' => $data, 'created_at' => self::now()]);
+        if (!$ok) {
+            return self::err('znk_conflict', 'Allegato non salvato.', 409);
+        }
+        return ['ok' => true, 'id' => $bid];
+    }
+
+    public static function blob_del($req, $ctx)
+    {
+        global $wpdb;
+        $uid = self::uid($ctx);
+        $id = (string) $req['id'];
+        $e = self::entry($id);
+        $a = $e ? self::my_access($id, $uid) : null;
+        if (!$a || $a->perm === 'read') {
+            return self::err('znk_forbidden', 'Non puoi togliere allegati da questa voce.', 403);
+        }
+        $wpdb->delete(self::t('vblobs'), ['id' => (string) $req['bid'], 'entry_id' => $id]);
         return ['ok' => true];
     }
 }

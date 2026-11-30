@@ -72,21 +72,29 @@ function askHTML() {
 
 // ---------- voci ----------
 function entRow(e, here) {
-  return `<div class="ent" data-id="${esc(e.id)}"><div class="g"><div class="t">${esc(e.title)}</div><div class="u">${esc(e.user || '(senza utente)')}${e.host && !here ? ' · ' + esc(e.host) : ''}</div>${e.ok ? '' : '<div class="warn">Firma non valida: non viene compilata in automatico.</div>'}</div>
+  return `<div class="ent" data-id="${esc(e.id)}"><div class="g"><div class="t">${esc(e.title)}</div><div class="u">${esc(e.user || '(senza utente)')}${e.host && !here ? ' · ' + esc(e.host) : ''}</div>${(e.tags || []).length ? `<div class="tg">${e.tags.slice(0, 4).map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}${e.ok ? '' : '<div class="warn">Firma non valida: non viene compilata in automatico.</div>'}</div>
     <div class="a">${here && e.ok && S.tab && S.tab.fillable ? '<button class="btn p s" data-a="fill" title="Compila nella pagina">Compila</button>' : ''}<button class="btn s" data-a="cu" title="Copia utente">Utente</button><button class="btn s" data-a="cp" title="Copia password">Password</button></div></div>`;
 }
 function renderOpen() {
   const ent = S.entries || [];
   const here = ent.filter(e => (S.matches || []).includes(e.id));
   const ql = q.toLowerCase();
-  const found = q ? ent.filter(e => [e.title, e.user, e.url].some(v => (v || '').toLowerCase().includes(ql))).slice(0, 50) : [];
+  // Come nell'app (2.0.0): più parole devono esserci tutte; #parola cerca tra i tag.
+  const fold = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const words = fold(ql).split(/\s+/).filter(Boolean);
+  const hit = e => {
+    const tags = (e.tags || []).map(fold);
+    const hay = fold([e.title, e.user, e.url, e.host, e.notes].join('\n'));
+    return words.every(w => (w.length > 1 && w[0] === '#') ? tags.some(t => t.startsWith(w.slice(1))) : hay.includes(w) || tags.some(t => t.includes(w)));
+  };
+  const found = q ? ent.filter(hit).slice(0, 50) : [];
   main.innerHTML = `${askHTML()}
     ${S.error ? `<p class="err">${esc(S.error)}</p>` : ''}
     <h3>${S.tab && S.tab.host ? 'Per ' + esc(S.tab.host) : 'Questa pagina'}</h3>
     ${here.length ? `<div class="card list">${here.map(e => entRow(e, true)).join('')}</div>` : '<p class="muted">Nessuna voce salvata per questo sito.</p>'}
     ${S.tab && S.tab.host && !S.tab.fillable && here.length ? '<p class="muted">Pagina non protetta (http): niente compilazione, solo copia.</p>' : ''}
     <h3>Cerca in «I miei secrets»</h3>
-    <input id="q" type="search" placeholder="Titolo, utente o sito" value="${esc(q)}" aria-label="Cerca">
+    <input id="q" type="search" placeholder="Utente, sito, note o #tag" value="${esc(q)}" aria-label="Cerca">
     ${q ? (found.length ? `<div class="card list" style="margin-top:8px">${found.map(e => entRow(e, (S.matches || []).includes(e.id))).join('')}</div>` : '<p class="muted">Nessuna voce trovata.</p>') : `<p class="muted">${ent.length} voci in tutto.</p>`}
     <div class="err" id="er"></div>
     <footer><a href="#" id="app">Apri ZNoteKeeper</a><button class="ib" id="opts">Impostazioni</button></footer>

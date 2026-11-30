@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ZNoteKeeper Password",
   "short_name": "ZNK Password",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Usa «I miei secrets» di ZNoteKeeper come gestore di password: propone e compila utente e password sui siti salvati e salva quelli nuovi. Tutto cifrato.",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },

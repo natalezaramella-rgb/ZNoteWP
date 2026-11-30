@@ -6,8 +6,10 @@ import { S } from './store.js';
 import * as store from './store.js';
 import { app } from './ctx.js';
 import { ic } from './icons.js';
-import { $, $$, esc, sheet, drawer, closeOverlay, confirmDialog, promptDialog, choose, toast, toastErr, fmtWhen } from './ui.js';
-import { uuid, rand } from './crypto.js';
+import { $, $$, esc, sheet, drawer, closeOverlay, confirmDialog, promptDialog, choose, toast, toastErr, fmtWhen, fmtSize, download } from './ui.js';
+import { uuid, rand, b64, unb64 } from './crypto.js';
+import { PALETTE, colorCss } from './tagcolor.js';
+import { MAX_ATT } from './attach.js';
 import * as K from './share.js';
 
 const FOLDER = 'vfolder';
@@ -190,6 +192,108 @@ function allTags() {
   for (const e of live()) for (const t of (e.d && e.d.tags) || []) m.set(t, (m.get(t) || 0) + 1);
   return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'it', { sensitivity: 'base' }));
 }
+// ---------- tag (2.0.0) ----------
+// I tag stanno dentro il contenuto cifrato di ogni voce; i colori nell'elemento personale «vprefs»,
+// protetto come Foglio segreto e Secrets clienti (password dei segreti, se attiva).
+const VP = 'vprefs';
+const vprefs = () => { const it = store.get(VP); return (it && it.d) || {}; };
+const vColors = () => { const m = vprefs().tagColors; return m && typeof m === 'object' ? m : {}; };
+/** Attributi di colore per un .chip.tag dei secrets. */
+const vtc = t => { const c = colorCss(vColors()[t]); return c ? ` data-tc style="--tc:${c}"` : ''; };
+const tagChip = (t, extra = '') => `<span class="chip tag"${vtc(t)}${extra}>#${esc(t)}</span>`;
+export const normTag = t => String(t || '').trim().replace(/^#+/, '').replace(/[\s,]+/g, '-').slice(0, 40);
+function setVColor(t, k) {
+  if (!store.canWrite()) { toast('Offline: sola lettura.'); return false; }
+  const m = { ...vColors() };
+  if (k) m[t] = k; else delete m[t];
+  if (store.get(VP)) store.update(VP, d => { d.tagColors = m; });
+  else store.save(VP, { kind: VP, parent_id: null, sort: 0, d: { tagColors: m } }).catch(toastErr);
+  return true;
+}
+async function pickVColor(t) {
+  const v = await choose(`Colore di #${t}`, [
+    { value: '', label: 'Nessuno', html: `<span class="chip tag">#${esc(t)}</span><span>Nessuno (colore normale)</span>` },
+    ...PALETTE.map(([k, l]) => ({ value: k, label: l, html: `<span class="chip tag" data-tc style="--tc:${colorCss(k)}">#${esc(t)}</span><span>${esc(l)}</span>` })),
+  ], { current: vColors()[t] || '' });
+  if (v === null) return false;
+  return setVColor(t, v);
+}
+
+/** Riscrive il contenuto di una voce (tag, allegati…) senza passare dal modulo di modifica. */
+async function rewrite(id, fn) {
+  const keys = await ensureKeys();
+  for (let i = 0; i < 2; i++) {
+    const e = V.entries.get(id);
+    if (!e || !e.d || !canEdit(e)) throw new Error('Voce non modificabile.');
+    const obj = structuredClone(e.d);
+    if (fn(obj) === false) return false;
+    try {
+      const r = await api('PUT', `vault/${encodeURIComponent(id)}`, { kv: e.row.kv, base_rev: e.row.rev, data: await K.sealEntry(e.key, keys, id, e.row.kv, e.row.rev + 1, obj) }, { quiet: true });
+      await applyRow(r);
+      return true;
+    } catch (x) {
+      if (x.status === 409 && x.data && x.data.current && !i) { await applyRow(x.data.current); continue; }
+      throw x;
+    }
+  }
+}
+
+/** Gestione dei tag: colore, rinomina (anche unendo due tag), togli da tutte le voci. */
+function manageTags() {
+  const tags = allTags();
+  const el = sheet(`<h3>Tag dei secrets</h3>
+    <p class="muted" style="font-size:13px">Tocca un tag per sceglierne il colore, rinominarlo o toglierlo da tutte le voci. I tag sono cifrati dentro ogni voce.</p>
+    <div class="tcl">${tags.length ? tags.map(([t, n]) => `<button class="chip tag" data-t="${esc(t)}"${vtc(t)}>#${esc(t)} <span class="n">${n}</span></button>`).join('') : '<p class="muted">Ancora nessun tag: aggiungili modificando una voce.</p>'}</div>
+    <div class="row-end"><button class="btn primary" data-close>Fatto</button></div>`, { label: 'Tag dei secrets' });
+  el.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-t]');
+    if (!b) return;
+    await tagMenu(b.dataset.t);
+  });
+}
+async function tagMenu(t) {
+  const a = await choose('#' + t, [
+    { label: 'Mostra le voci', icon: 'search', value: 'show' },
+    { label: 'Colore', icon: 'tag', value: 'color' },
+    { label: 'Rinomina', icon: 'pen', value: 'ren', hint: 'Se il nuovo nome esiste già, i due tag si uniscono' },
+    { sep: true },
+    { label: 'Togli da tutte le voci', icon: 'trash', value: 'del', danger: true },
+  ]);
+  if (!a) return;
+  if (a === 'show') { closeOverlay(); app.go({ view: 'vault', vscope: 't:' + t, vent: null }); return; }
+  if (!store.canWrite()) return;
+  if (a === 'color') { if (await pickVColor(t)) { app.render(); setTimeout(manageTags, 30); } return; }
+  if (a === 'ren') {
+    const r = await promptDialog(`Rinomina #${t}`, { label: 'Nuovo nome', value: t, ok: 'Rinomina' });
+    const nt = r && normTag(r.value);
+    if (!nt || nt === t) return;
+    await retag(t, nt);
+    if (vColors()[t] && !vColors()[nt]) { setVColor(nt, vColors()[t]); }
+    setVColor(t, '');
+    if (scope() === 't:' + t) app.go({ vscope: 't:' + nt });
+  }
+  if (a === 'del') {
+    const n = live().filter(e => (e.d && e.d.tags || []).includes(t)).length;
+    if (!await confirmDialog(`Togliere #${t}?`, `Il tag viene tolto da ${n === 1 ? 'una voce' : n + ' voci'}. Le voci restano.`, { ok: 'Togli il tag', danger: true })) return;
+    await retag(t, null);
+    setVColor(t, '');
+    if (scope() === 't:' + t) app.go({ vscope: 'all' });
+  }
+  app.render();
+}
+async function retag(from, to) {
+  const list = live().filter(e => (e.d && e.d.tags || []).includes(from));
+  let ok = 0; let skip = 0;
+  for (const e of list) {
+    if (!canEdit(e)) { skip++; continue; }
+    try {
+      await rewrite(e.row.id, d => { d.tags = [...new Set((d.tags || []).map(x => (x === from ? to : x)).filter(Boolean))]; });
+      ok++;
+    } catch (x) { skip++; }
+  }
+  toast(`${ok === 1 ? 'Aggiornata una voce' : `Aggiornate ${ok} voci`}${skip ? ` · ${skip} non modificabili (condivise in sola lettura)` : ''}.`);
+}
+
 function inFolderTree(fid, root) {
   let f = fid && store.get(fid); let n = 0;
   while (f && n++ < 30) { if (f.id === root) return true; f = f.parent_id && store.get(f.parent_id); }
@@ -283,7 +387,7 @@ function treeHTML() {
       <hr><div class="vhead">Cartelle</div>
       ${walk(null, 0) || '<div class="crumb" style="padding:6px 10px;color:var(--muted);font-size:13px">Nessuna cartella</div>'}
       <button class="add needs-net" data-v="newfolder">${ic('plus')}Nuova cartella</button>
-      ${tags.length ? `<hr><div class="vhead">Tag</div><div class="vtags">${tags.map(([t, c]) => `<button class="chip list" data-v="scope" data-id="t:${esc(t)}" aria-current="${cur === 't:' + t}">#${esc(t)} <small>${c}</small></button>`).join('')}</div>` : ''}
+      <hr><div class="vhead vhead-act">Tag${tags.length ? `<button class="linkbtn" data-v="tags">Gestisci</button>` : ''}</div>${tags.length ? `<div class="vtags">${tags.map(([t, c]) => `<button class="chip tag ${cur === 't:' + t ? 'on' : ''}" data-v="scope" data-id="t:${esc(t)}" aria-current="${cur === 't:' + t}"${vtc(t)}>#${esc(t)} <span class="n">${c}</span></button>`).join('')}</div>` : '<div class="crumb" style="padding:6px 10px;color:var(--muted);font-size:13px">Nessun tag: aggiungili modificando una voce</div>'}
       <hr>
       ${q('trash', 'trash', 'Cestino')}
       <button class="quick needs-net" data-v="gimport">${ic('upload')}Importa da Google</button>
@@ -298,6 +402,7 @@ async function onTreeClick(e) {
     case 'newfolder': closeOverlay(); newFolder(scope().startsWith('f:') ? scope().slice(2) : null); break;
     case 'fmenu': folderMenu(b.dataset.id); break;
     case 'myfp': myFpDialog(); break;
+    case 'tags': closeOverlay(); manageTags(); break;
     case 'gimport': closeOverlay(); importGoogle(); break;
   }
 }
@@ -459,6 +564,77 @@ async function myFpDialog() {
 
 // ---------- elenco ----------
 let filter = '';
+const TF = new Set(); // tag scelti nella barra sopra l'elenco (tutti devono esserci)
+/** Minuscole e senza accenti, per confrontare «citta» con «Città». */
+const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function parseQuery(q) {
+  const terms = []; const tags = [];
+  for (const w of q.split(/\s+/).filter(Boolean)) {
+    if (w.length > 1 && w[0] === '#') tags.push(fold(w.slice(1)));
+    else terms.push(fold(w));
+  }
+  return { terms, tags };
+}
+let Q = { terms: [], tags: [] };
+let SEL = null; // selezione multipla attiva: insieme degli id scelti
+
+// ---------- azioni su più voci (2.0.0) ----------
+const selected = () => [...(SEL || [])].map(id => V.entries.get(id)).filter(Boolean);
+async function bulkTrash(el) {
+  const list = selected().filter(e => !e.row.trashed_at);
+  if (!list.length || !store.canWrite()) return;
+  const mine = list.filter(isMine); const other = list.filter(e => !isMine(e));
+  const shared = mine.filter(e => e.row.members.length > 1).length;
+  const parts = [];
+  if (mine.length) parts.push(`${mine.length === 1 ? 'Una voce tua va' : mine.length + ' voci tue vanno'} nel cestino${shared ? ` (${shared === 1 ? 'una è condivisa e sparisce' : shared + ' sono condivise e spariscono'} anche per gli altri)` : ''}.`);
+  if (other.length) parts.push(`${other.length === 1 ? 'Una voce condivisa con te viene tolta' : other.length + ' voci condivise con te vengono tolte'} dai tuoi secrets: per riaverle dovranno condividerle di nuovo.`);
+  if (!await confirmDialog(`Eliminare ${list.length === 1 ? 'la voce scelta' : list.length + ' voci'}?`, parts.join(' '), { ok: 'Elimina', danger: true })) return;
+  let ok = 0; let ko = 0; const trashed = [];
+  for (const e of mine) { try { await api('POST', `vault/${encodeURIComponent(e.row.id)}/trash`, { trashed: true }, { quiet: true }); trashed.push(e.row.id); ok++; } catch (x) { ko++; } }
+  for (const e of other) { try { await api('DELETE', `vault/${encodeURIComponent(e.row.id)}/mine`, undefined, { quiet: true }); V.entries.delete(e.row.id); ok++; } catch (x) { ko++; } }
+  SEL = null;
+  V.stamp = null;
+  await refresh(true);
+  if (app.R.vent && !V.entries.get(app.R.vent)) app.go({ vent: null });
+  toast(`${ok === 1 ? 'Eliminata una voce' : `Eliminate ${ok} voci`}${ko ? ` · ${ko} non riuscite` : ''}.`, trashed.length ? 'Annulla' : undefined, trashed.length ? async () => {
+    for (const id of trashed) await api('POST', `vault/${encodeURIComponent(id)}/trash`, { trashed: false }, { quiet: true }).catch(() => {});
+    V.stamp = null; await refresh(true);
+  } : undefined, 7000);
+  paintRows(el);
+}
+async function bulkTag(el) {
+  const list = selected().filter(e => canEdit(e));
+  if (!list.length || !store.canWrite()) { toast('Nessuna delle voci scelte si può modificare.'); return; }
+  const r = await promptDialog(`Tag per ${list.length === 1 ? 'la voce scelta' : list.length + ' voci'}`, { label: 'Tag da aggiungere (separati da virgola; con il segno meno davanti si tolgono: -vecchio)', placeholder: 'banca, lavoro', ok: 'Applica' });
+  if (!r || !r.value) return;
+  const words = r.value.split(',').map(x => x.trim()).filter(Boolean);
+  const add = words.filter(w => !w.startsWith('-')).map(normTag).filter(Boolean);
+  const del = words.filter(w => w.startsWith('-')).map(w => normTag(w.slice(1))).filter(Boolean);
+  let ok = 0; let ko = 0;
+  for (const e of list) {
+    try { await rewrite(e.row.id, d => { const before = (d.tags || []).join(','); d.tags = [...new Set([...(d.tags || []).filter(t => !del.includes(t)), ...add])].slice(0, 30); if (d.tags.join(',') === before) return false; }); ok++; } catch (x) { ko++; }
+  }
+  toast(`Tag aggiornati su ${ok === 1 ? 'una voce' : ok + ' voci'}${ko ? ` · ${ko} non riuscite` : ''}.`);
+  paintRows(el);
+}
+async function bulkRestore(el) {
+  const list = selected().filter(e => e.row.trashed_at && isMine(e));
+  if (!list.length) return;
+  for (const e of list) await api('POST', `vault/${encodeURIComponent(e.row.id)}/trash`, { trashed: false }, { quiet: true }).catch(() => {});
+  SEL = null; V.stamp = null; await refresh(true);
+  toast(list.length === 1 ? 'Voce ripristinata.' : `${list.length} voci ripristinate.`);
+  paintRows(el);
+}
+async function bulkPurge(el) {
+  const list = selected().filter(e => e.row.trashed_at && isMine(e));
+  if (!list.length) return;
+  if (!await confirmDialog(`Eliminare definitivamente ${list.length === 1 ? 'la voce' : list.length + ' voci'}?`, 'Vengono cancellate dal sito, con i loro allegati, e non si potranno recuperare.', { ok: 'Elimina definitivamente', danger: true })) return;
+  for (const e of list) { try { await api('DELETE', `vault/${encodeURIComponent(e.row.id)}`, undefined, { quiet: true }); V.entries.delete(e.row.id); } catch (x) { /* */ } }
+  SEL = null; V.stamp = null; await refresh(true);
+  if (app.R.vent && !V.entries.get(app.R.vent)) app.go({ vent: null });
+  toast(list.length === 1 ? 'Voce eliminata.' : `${list.length} voci eliminate.`);
+  paintRows(el);
+}
 export function renderList(el) {
   if ((!V.loaded && !V.failed) || (V.loaded && Date.now() - V.at > 5000)) refresh();
   if (!el._vb) {
@@ -467,31 +643,72 @@ export function renderList(el) {
       <div class="topbar">
         <button class="ib" data-v="drawer" data-only="phone" aria-label="Cartelle e viste">${ic('menu')}</button>
         <div class="grow" style="padding-left:6px"><div class="apptitle" id="vScope"></div></div>
+        <button class="ib" data-v="selmode" aria-label="Seleziona più voci" title="Seleziona più voci">${ic('check')}</button>
         <button class="ib" data-v="lock" data-only="phone" aria-label="Blocca">${ic('lock')}</button>
         <button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi elenco" title="Nascondi elenco dei secrets (Ctrl+\\)">${ic('panel')}</button>
       </div>
-      <label class="searchbox">${ic('search')}<input id="vQ" type="search" placeholder="Cerca titolo, utente, indirizzo, tag" aria-label="Cerca nei secrets" autocomplete="off"></label>
+      <label class="searchbox">${ic('search')}<input id="vQ" type="search" placeholder="Cerca per nome utente, sito, note o #tag" aria-label="Cerca nei secrets" autocomplete="off"></label>
+      <div class="vtagbar" id="vTagBar"></div>
+      <div class="vhint" id="vHint" hidden></div>
+      <div class="vselbar" id="vSelBar" hidden></div>
       <div class="scroll" id="vRows"></div>
       <button class="fab needs-net" data-v="add">${ic('plus')}Secret</button>`;
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-v]');
       if (!b) return;
-      if (b.dataset.v === 'open') app.go({ view: 'vault', vent: b.dataset.id });
+      if (b.dataset.v === 'open' && SEL) { const i = b.dataset.id; if (SEL.has(i)) SEL.delete(i); else SEL.add(i); paintRows(el); }
+      else if (b.dataset.v === 'open') app.go({ view: 'vault', vent: b.dataset.id });
+      else if (b.dataset.v === 'selmode') { SEL = SEL ? null : new Set(); paintRows(el); }
+      else if (b.dataset.v === 'selall') { const vis = el._vis || []; if (vis.every(x => SEL.has(x))) SEL.clear(); else for (const x of vis) SEL.add(x); paintRows(el); }
+      else if (b.dataset.v === 'seldone') { SEL = null; paintRows(el); }
+      else if (b.dataset.v === 'seltrash') bulkTrash(el);
+      else if (b.dataset.v === 'seltag') bulkTag(el);
+      else if (b.dataset.v === 'selrestore') bulkRestore(el);
+      else if (b.dataset.v === 'selpurge') bulkPurge(el);
       else if (b.dataset.v === 'add') addEntry();
       else if (b.dataset.v === 'drawer') openDrawer();
       else if (b.dataset.v === 'lock') app.lock();
       else if (b.dataset.v === 'retry') { V.failed = null; refresh(true); app.render(); }
+      else if (b.dataset.v === 'tf') { const t = b.dataset.t; if (TF.has(t)) TF.delete(t); else TF.add(t); paintRows(el); }
+      else if (b.dataset.v === 'tfclear') { TF.clear(); paintRows(el); }
+      else if (b.dataset.v === 'tags') manageTags();
     });
-    $('#vQ', el).addEventListener('input', e => { filter = e.target.value.trim().toLowerCase(); paintRows(el); });
+    $('#vQ', el).addEventListener('input', e => { filter = e.target.value.trim(); Q = parseQuery(filter); paintRows(el); });
   }
   $('#vScope', el).textContent = scopeTitle(scope());
   paintRows(el);
 }
-function matches(e) {
-  if (!filter) return true;
+/** Dove cercare: titolo, nome utente, indirizzo e dominio, note, tag, campi non nascosti, cartella, allegati, proprietario. */
+function haystack(e) {
   const d = e.d || {};
-  return [d.title, d.user, d.url, d.notes, ...(d.tags || []).map(t => '#' + t), ...(d.fields || []).filter(f => !f.h).map(f => f.k + ' ' + f.v), isMine(e) ? '' : nameOf(e.row.owner)]
-    .some(v => String(v || '').toLowerCase().includes(filter));
+  return {
+    main: fold([d.title, d.user, d.url, hostOf(d.url || '')].join('\n')),
+    notes: fold(d.notes),
+    tags: (d.tags || []).map(fold),
+    fields: fold((d.fields || []).filter(f => !f.h).map(f => f.k + ' ' + f.v).join('\n')),
+    other: fold([folderName(e.row.folder_id), ...(d.atts || []).map(a => a.name), isMine(e) ? '' : nameOf(e.row.owner)].join('\n')),
+  };
+}
+const matches = e => matchTags(e) && matchQuery(e);
+const matchTags = e => !TF.size || [...TF].every(t => ((e.d && e.d.tags) || []).includes(t));
+function matchQuery(e) {
+  if (!Q.terms.length && !Q.tags.length) return true;
+  const h = haystack(e);
+  if (!Q.tags.every(q => h.tags.some(t => t.startsWith(q)))) return false;
+  return Q.terms.every(q => h.main.includes(q) || h.notes.includes(q) || h.fields.includes(q) || h.other.includes(q) || h.tags.some(t => t.includes(q)));
+}
+/** Se una parola cercata si trova solo nelle note o nei campi, lo diciamo sotto la riga. */
+function whyMatch(e) {
+  if (!Q.terms.length) return '';
+  const h = haystack(e);
+  const hid = Q.terms.filter(q => !h.main.includes(q));
+  if (!hid.length) return '';
+  const w = [];
+  if (hid.some(q => h.notes.includes(q))) w.push('nelle note');
+  if (hid.some(q => h.fields.includes(q))) w.push('nei campi');
+  if (hid.some(q => h.tags.some(t => t.includes(q)))) w.push('nei tag');
+  if (hid.some(q => h.other.includes(q))) w.push('in cartella, allegati o proprietario');
+  return w.length ? 'Trovato ' + w.join(', ') : '';
 }
 function rowChips(e) {
   const c = [];
@@ -499,7 +716,8 @@ function rowChips(e) {
   else if (e.row.members.length > 1) c.push(`<span class="chip tag">condivisa con ${e.row.members.length - 1}</span>`);
   if (!isMine(e) && permOf(e) === 'read') c.push('<span class="chip">sola lettura</span>');
   if (e.err || !e.check.ok) c.push('<span class="chip late">da verificare</span>');
-  for (const t of ((e.d && e.d.tags) || []).slice(0, 3)) c.push(`<span class="chip">#${esc(t)}</span>`);
+  for (const t of ((e.d && e.d.tags) || []).slice(0, 4)) c.push(tagChip(t));
+  if (((e.d && e.d.atts) || []).length) c.push(`<span class="chip" title="Allegati">${ic('link', 'sm')}${e.d.atts.length}</span>`);
   return c.join(' ');
 }
 function paintRows(el) {
@@ -508,18 +726,53 @@ function paintRows(el) {
     box.innerHTML = V.failed ? `<div class="empty"><b>Non riesco ad aprire i secrets</b>${esc(V.failed)}<br><br><button class="btn ghost" data-v="retry">Riprova</button></div>` : '<div class="empty"><b>Apro i secrets…</b></div>';
     return;
   }
-  const rows = scopeEntries(scope()).filter(matches).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'it', { sensitivity: 'base' }));
-  const cur = app.R.vent;
   const sc = scope();
+  // Con una ricerca scritta si cerca in tutti i secrets (non solo nella cartella o nel tag aperti), cestino escluso.
+  const searching = !!(Q.terms.length || Q.tags.length);
+  const base = searching && sc !== 'trash' ? scopeEntries('all') : scopeEntries(sc);
+  // Barra dei tag: quelli presenti nelle voci mostrate, più quelli già scelti.
+  const cnt = new Map();
+  for (const e of base.filter(matchQuery)) for (const t of (e.d && e.d.tags) || []) cnt.set(t, (cnt.get(t) || 0) + 1);
+  for (const t of TF) if (!cnt.has(t)) cnt.set(t, 0);
+  const bar = [...cnt].sort((a, b) => a[0].localeCompare(b[0], 'it', { sensitivity: 'base' }));
+  const tb = $('#vTagBar', el);
+  if (tb) {
+    tb.hidden = !bar.length;
+    tb.innerHTML = bar.map(([t, n]) => `<button class="chip tag ${TF.has(t) ? 'on' : ''}" data-v="tf" data-t="${esc(t)}" aria-pressed="${TF.has(t)}"${vtc(t)}>#${esc(t)}${n ? ` <span class="n">${n}</span>` : ''}</button>`).join('')
+      + (TF.size ? `<button class="linkbtn" data-v="tfclear">Togli filtri</button>` : '') + `<button class="linkbtn" data-v="tags">Gestisci tag</button>`;
+  }
+  const rows = base.filter(matches).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'it', { sensitivity: 'base' }));
+  const hint = $('#vHint', el);
+  if (hint) {
+    hint.hidden = !(searching || TF.size);
+    hint.textContent = searching && sc !== 'all' && sc !== 'trash' ? `${rows.length === 1 ? '1 risultato' : rows.length + ' risultati'} in tutti i secrets` : `${rows.length === 1 ? '1 voce' : rows.length + ' voci'}`;
+  }
+  const cur = app.R.vent;
+  el._vis = rows.map(e => e.row.id);
+  if (SEL) for (const x of [...SEL]) if (!V.entries.has(x)) SEL.delete(x);
+  el.classList.toggle('vselecting', !!SEL);
+  const sb = $('#vSelBar', el);
+  if (sb) {
+    sb.hidden = !SEL;
+    if (SEL) {
+      const n = SEL.size; const all = rows.length && rows.every(e => SEL.has(e.row.id));
+      sb.innerHTML = `<button class="btn ghost small" data-v="selall">${all ? 'Nessuna' : `Tutte (${rows.length})`}</button><span class="vseln">${n === 1 ? '1 scelta' : n + ' scelte'}</span>`
+        + (sc === 'trash'
+          ? `<button class="btn ghost small needs-net" data-v="selrestore" ${n ? '' : 'disabled'}>${ic('restore')}Ripristina</button><button class="btn danger small needs-net" data-v="selpurge" ${n ? '' : 'disabled'}>Elimina</button>`
+          : `<button class="btn ghost small needs-net" data-v="seltag" ${n ? '' : 'disabled'}>${ic('tag')}Tag</button><button class="btn danger small needs-net" data-v="seltrash" ${n ? '' : 'disabled'}>${ic('trash')}Elimina</button>`)
+        + `<button class="ib" data-v="seldone" aria-label="Chiudi selezione">${ic('close')}</button>`;
+    }
+  }
   box.innerHTML = rows.length ? rows.map(e => `
-    <div class="page-row ${e.row.id === cur ? 'sel' : ''}" data-v="open" data-id="${esc(e.row.id)}">
-      <div class="vico">${ic(isMine(e) ? 'key' : 'inbox')}</div>
+    <div class="page-row ${e.row.id === cur && !SEL ? 'sel' : ''} ${SEL && SEL.has(e.row.id) ? 'vpicked' : ''}" data-v="open" data-id="${esc(e.row.id)}" ${SEL ? `role="checkbox" aria-checked="${SEL.has(e.row.id)}"` : ''}>
+      ${SEL ? `<div class="vchk">${SEL.has(e.row.id) ? ic('check') : ''}</div>` : `<div class="vico">${ic(isMine(e) ? 'key' : 'inbox')}</div>`}
       <div class="pg"><div class="pt">${e.row.fav ? ic('star', 'vstar') : ''}${esc(titleOf(e))}</div>
         <div class="ps">${esc([e.d && e.d.user, e.d && e.d.url ? hostOf(e.d.url) : ''].filter(Boolean).join(' · ') || (e.err ? e.err : ''))}</div>
+        ${searching ? (w => (w ? `<div class="vwhy">${esc(w)}</div>` : ''))(whyMatch(e)) : ''}
         <div class="vchips">${rowChips(e)}</div></div>
     </div>`).join('') + '<div style="height:90px"></div>'
-    : `<div class="empty"><b>${filter ? 'Nessun secret trovato' : sc === 'shared' ? 'Nessuna condivisione' : sc === 'trash' ? 'Cestino vuoto' : 'Nessun secret'}</b>${
-      filter ? 'Prova con altre parole.'
+    : `<div class="empty"><b>${filter || TF.size ? 'Nessun secret trovato' : sc === 'shared' ? 'Nessuna condivisione' : sc === 'trash' ? 'Cestino vuoto' : 'Nessun secret'}</b>${
+      filter || TF.size ? 'Prova con altre parole o togli qualche tag. Puoi cercare per titolo, nome utente, sito, note, campi o #tag.'
         : sc === 'shared' ? 'Qui compaiono le voci che altri utenti del sito condividono con te.'
           : sc === 'trash' ? 'Le voci eliminate restano qui finché non le elimini definitivamente.'
             : 'Salva qui accessi, password e codici: sono cifrati sul tuo dispositivo e puoi condividerli con altri utenti del sito.'}</div>`;
@@ -538,6 +791,7 @@ function addEntry() {
   app.go({ view: 'vault', vent: 'new' });
 }
 
+const viewSig = e => [e.row.rev, e.row.fav, e.row.folder_id, e.row.members.length, e.row.trashed_at, (store.get(VP) || {}).rev, S.offline].join(':');
 export function renderDetail(el, id) {
   if (!el) { D = null; return; }
   if (id === 'new') {
@@ -555,8 +809,8 @@ export function renderDetail(el, id) {
     return;
   }
   // In modifica non si ridisegna (si perderebbe quello che si sta scrivendo).
-  if (D && D.id === id && D.el === el && el.isConnected && (D.edit || D.rev === e.row.rev + ':' + e.row.fav + ':' + e.row.folder_id + ':' + e.row.members.length + ':' + e.row.trashed_at)) return;
-  D = { id, edit: false, el, rev: e.row.rev + ':' + e.row.fav + ':' + e.row.folder_id + ':' + e.row.members.length + ':' + e.row.trashed_at };
+  if (D && D.id === id && D.el === el && el.isConnected && (D.edit || D.rev === viewSig(e))) return;
+  D = { id, edit: false, el, rev: viewSig(e) };
   paintView(el, e);
 }
 
@@ -603,7 +857,8 @@ function paintView(el, e) {
       ${fieldRow('Indirizzo', d.url, { link: true, key: 'url' })}
       ${(d.fields || []).map((f, i) => fieldRow(f.k || 'Campo', f.v, { secret: !!f.h, key: 'f' + i })).join('')}
       ${d.notes ? `<div class="vfield"><div class="vlab">Note</div><div class="vval vnotes">${esc(d.notes)}</div></div>` : ''}
-      ${(d.tags || []).length ? `<div class="vfield"><div class="vlab">Tag</div><div class="vval">${d.tags.map(t => `<button class="chip list" data-v="tag" data-t="${esc(t)}">#${esc(t)}</button>`).join(' ')}</div></div>` : ''}
+      ${(d.tags || []).length ? `<div class="vfield"><div class="vlab">Tag</div><div class="vval vtagv">${d.tags.map(t => `<button class="chip tag" data-v="tag" data-t="${esc(t)}" title="Mostra tutte le voci con #${esc(t)}"${vtc(t)}>#${esc(t)}</button>`).join(' ')}</div></div>` : ''}
+      ${attsView(e)}
       <div class="vfield"><div class="vlab">Cartella</div><div class="vval">${esc(folderName(e.row.folder_id) || 'Nessuna')}</div><div class="vact">${trashed ? '' : `<button class="btn ghost small needs-net" data-v="move">Sposta</button>`}</div></div>
       ` : ''}
       ${mine && !trashed ? `<div class="vcard"><div class="vcard-h"><b>Condivisione</b><button class="btn ghost small needs-net" data-v="share">${ic('fwd')}${others.length ? 'Gestisci' : 'Condividi'}</button></div>
@@ -614,6 +869,7 @@ function paintView(el, e) {
       <div class="vmeta muted">Creata ${esc(fmtWhen(e.row.created_at))}${e.row.data && e.row.updated_at ? ` · modificata ${esc(fmtWhen(e.row.updated_at))} da ${esc(nameOf(e.row.data.by))}` : ''}${e.check.ok && !e.err ? ' · firma verificata' : ''}</div>
     </div></div>`;
   el.onclick = ev => onViewClick(ev, e.row.id, el);
+  bindAttDrop(el, e.row.id);
 }
 
 async function onViewClick(ev, id, el) {
@@ -634,6 +890,9 @@ async function onViewClick(ev, id, el) {
     case 'fav': setMine(id, { fav: !e.row.fav }).catch(toastErr); break;
     case 'edit': D = { id, edit: true, el }; paintEdit(el, e, e.d); break;
     case 'tag': app.go({ vscope: 't:' + b.dataset.t, vent: app.desk ? id : null }); break;
+    case 'att-open': openAtt(e, b.dataset.id); break;
+    case 'att-rm': removeAtt(e, b.dataset.id); break;
+    case 'att-add': { const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.onchange = () => addAtts(id, inp.files); inp.click(); break; }
     case 'move': moveDialog(id); break;
     case 'share': shareDialog(id); break;
     case 'menu': entryMenu(id); break;
@@ -656,7 +915,11 @@ async function entryMenu(id) {
   if (!a || !store.canWrite()) return;
   if (a === 'move') moveDialog(id);
   if (a === 'share') shareDialog(id);
-  if (a === 'dup') { draftNew = { id: uuid(), folder_id: e.row.folder_id, d: { ...structuredClone(e.d), title: (e.d.title || '') + ' (copia)', hist: [] } }; D = null; app.go({ vent: 'new' }); }
+  if (a === 'dup') {
+    draftNew = { id: uuid(), folder_id: e.row.folder_id, d: { ...structuredClone(e.d), title: (e.d.title || '') + ' (copia)', hist: [], atts: [] } };
+    if ((e.d.atts || []).length) toast('Gli allegati non vengono copiati.');
+    D = null; app.go({ vent: 'new' });
+  }
   if (a === 'trash') {
     const others = e.row.members.length - 1;
     if (!await confirmDialog('Spostare nel cestino?', others ? `La voce sparisce anche per le ${others === 1 ? 'una persona' : others + ' persone'} con cui l'hai condivisa (finché non la ripristini).` : 'Potrai ripristinarla dal cestino.', { ok: 'Sposta nel cestino', danger: true })) return;
@@ -700,6 +963,115 @@ async function moveDialog(id) {
   try { await setMine(id, { folder_id: fid || null }); toast(fid ? `Spostata in ${folderName(fid)}.` : 'Tolta dalla cartella.'); } catch (x) { toastErr(x); }
 }
 
+// ---------- allegati (2.0.0) ----------
+// Ogni file ha una propria chiave AES-256 casuale, che sta solo nel contenuto cifrato della voce:
+// chi vede la voce può aprirlo, il sito custodisce solo byte cifrati.
+const te = new TextEncoder();
+const blobAad = (eid, bid) => te.encode(`znk-vblob|${eid}|${bid}`);
+async function encAtt(eid, bid, bytes, meta) {
+  const raw = rand(32);
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  const m = te.encode(JSON.stringify(meta));
+  const buf = new Uint8Array(4 + m.length + bytes.length);
+  new DataView(buf.buffer).setUint32(0, m.length);
+  buf.set(m, 4); buf.set(bytes, 4 + m.length);
+  const iv = rand(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: blobAad(eid, bid) }, key, buf));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return { k: b64(raw), data: 'v1.' + b64(out) };
+}
+async function decAtt(eid, bid, k, data) {
+  const key = await crypto.subtle.importKey('raw', unb64(k), 'AES-GCM', false, ['decrypt']);
+  const u = unb64(data.slice(3));
+  const buf = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12), additionalData: blobAad(eid, bid) }, key, u.subarray(12)));
+  const n = new DataView(buf.buffer).getUint32(0);
+  return { meta: JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + n))), bytes: buf.subarray(4 + n) };
+}
+const attIcon = t => /^image\//.test(t || '') ? 'photo' : t === 'application/pdf' ? 'page' : 'upload';
+function attsView(e) {
+  const atts = (e.d && e.d.atts) || [];
+  const can = canEdit(e);
+  if (!atts.length && !can) return '';
+  return `<div class="vfield vatts"><div class="vlab">Allegati</div><div class="vval"><div class="atts-box"><div class="atts-list">${atts.map(a => `<span class="att">
+      <button class="att-open" data-v="att-open" data-id="${esc(a.id)}" title="Apri o scarica">${ic(attIcon(a.type), 'sm')}<span class="nm">${esc(a.name || 'allegato')}</span><span class="sz">${fmtSize(a.size || 0)}</span></button>
+      ${can ? `<button class="att-rm needs-net" data-v="att-rm" data-id="${esc(a.id)}" aria-label="Togli ${esc(a.name || 'allegato')}">${ic('close', 'sm')}</button>` : ''}</span>`).join('')}</div>
+    ${can ? `<div class="att-drop needs-net" data-v="att-add" role="button" tabindex="0">${ic('upload', 'sm')}<span><b>Allega file</b><span data-only="desk"> o trascinali qui</span></span><small>fino a 10 MB ciascuno, cifrati con la voce</small></div>` : ''}
+    </div></div></div>`;
+}
+let attBusy = false;
+async function addAtts(id, files) {
+  files = [...(files || [])];
+  if (!files.length || !store.canWrite() || attBusy) return;
+  const ok = files.filter(f => { if (f.size > MAX_ATT) { toast(`«${f.name}» è troppo grande (massimo 10 MB).`); return false; } return true; });
+  if (!ok.length) return;
+  attBusy = true;
+  toast(ok.length === 1 ? `Cifro e carico «${ok[0].name}»…` : `Cifro e carico ${ok.length} file…`);
+  const added = [];
+  try {
+    for (const f of ok) {
+      const bid = uuid();
+      const type = f.type || 'application/octet-stream';
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const box = await encAtt(id, bid, bytes, { name: f.name, type });
+      await api('PUT', `vault/${encodeURIComponent(id)}/blobs/${bid}`, { data: box.data }, { quiet: true });
+      added.push({ id: bid, name: f.name.slice(0, 200), type, size: bytes.length, k: box.k });
+    }
+  } catch (x) { toast('Allegato non caricato: ' + (x.message || x)); }
+  try {
+    if (added.length) {
+      await rewrite(id, d => { d.atts = [...(d.atts || []), ...added]; });
+      toast(added.length === 1 ? `Allegato «${added[0].name}»` : `${added.length} file allegati`);
+    }
+  } catch (x) {
+    for (const a of added) api('DELETE', `vault/${encodeURIComponent(id)}/blobs/${a.id}`, undefined, { quiet: true }).catch(() => {});
+    toastErr(x);
+  } finally { attBusy = false; }
+}
+const attUrls = new Map();
+async function openAtt(e, bid) {
+  const a = ((e.d && e.d.atts) || []).find(x => x.id === bid);
+  if (!a) return;
+  try {
+    let u = attUrls.get(e.row.id + '/' + bid);
+    if (!u) {
+      const r = await api('GET', `vault/${encodeURIComponent(e.row.id)}/blobs/${bid}`);
+      const { meta, bytes } = await decAtt(e.row.id, bid, a.k, r.data);
+      u = { blob: new Blob([bytes], { type: meta.type || a.type || 'application/octet-stream' }), name: meta.name || a.name };
+      attUrls.set(e.row.id + '/' + bid, u);
+    }
+    if (/^image\/|^application\/pdf$/.test(u.blob.type)) {
+      const url = URL.createObjectURL(u.blob);
+      const w = window.open(url, '_blank', 'noopener');
+      if (!w) download(u.name, u.blob);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } else download(u.name, u.blob);
+  } catch (x) { toast('Non riesco ad aprire l\'allegato: ' + (x.message || x)); }
+}
+async function removeAtt(e, bid) {
+  const a = ((e.d && e.d.atts) || []).find(x => x.id === bid);
+  if (!a || !store.canWrite()) return;
+  if (!await confirmDialog(`Togliere «${esc(a.name || 'allegato')}»?`, 'Il file viene cancellato dal sito e non si potrà recuperare.', { ok: 'Togli', danger: true })) return;
+  try {
+    await rewrite(e.row.id, d => { d.atts = (d.atts || []).filter(x => x.id !== bid); });
+    await api('DELETE', `vault/${encodeURIComponent(e.row.id)}/blobs/${bid}`, undefined, { quiet: true }).catch(() => {});
+    attUrls.delete(e.row.id + '/' + bid);
+    toast('Allegato tolto.');
+  } catch (x) { toastErr(x); }
+}
+/** Su PC si possono trascinare i file sul dettaglio di una voce. */
+function bindAttDrop(el, id) {
+  if (el._vdrop) { el._vdropId = id; return; }
+  el._vdrop = true; el._vdropId = id;
+  el.addEventListener('dragover', ev => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes('Files') && el.querySelector('[data-v="att-add"]')) { ev.preventDefault(); el.classList.add('dropping'); } });
+  el.addEventListener('dragleave', ev => { if (ev.target === el) el.classList.remove('dropping'); });
+  el.addEventListener('drop', ev => {
+    el.classList.remove('dropping');
+    if (!ev.dataTransfer || !ev.dataTransfer.files.length || !el.querySelector('[data-v="att-add"]')) return;
+    ev.preventDefault();
+    addAtts(el._vdropId, ev.dataTransfer.files);
+  });
+}
+
 // ---------- modifica ----------
 function paintEdit(el, e, d0) {
   const d = structuredClone(d0 || {});
@@ -724,9 +1096,10 @@ function paintEdit(el, e, d0) {
       </div>
       <label class="flab" for="vUrl">Indirizzo</label>
       <input class="field-in" id="vUrl" name="url" type="url" value="${esc(d.url || '')}" placeholder="https://…" spellcheck="false">
-      <label class="flab" for="vTags">Tag <span class="muted" style="font-weight:500">(separati da virgola)</span></label>
-      <input class="field-in" id="vTags" name="tags" value="${esc((d.tags || []).join(', '))}" placeholder="lavoro, banca" spellcheck="false" list="vTagList">
-      <datalist id="vTagList">${allTags().map(([t]) => `<option value="${esc(t)}">`).join('')}</datalist>
+      <label class="flab" for="vTagIn">Tag</label>
+      <div class="tagedit vtagedit"><span id="vTagChips"></span>
+        <input type="text" id="vTagIn" list="vTagList" placeholder="Aggiungi tag (Invio)" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" spellcheck="false"><datalist id="vTagList"></datalist></div>
+      ${allTags().length ? `<div class="vtagsugg" id="vTagSugg"></div>` : ''}
       <label class="flab">Campi aggiuntivi</label>
       <div id="vFields">${(d.fields || []).map(fieldEdit).join('')}</div>
       <button type="button" class="btn ghost small" data-v="addfield" style="align-self:flex-start">${ic('plus')}Aggiungi campo</button>
@@ -736,6 +1109,30 @@ function paintEdit(el, e, d0) {
     </form></div>`;
   D.changed = false;
   D.base = e ? e.row.rev : 0;
+  D.tags = [...(d.tags || [])];
+  const paintTags = () => {
+    $('#vTagChips', el).innerHTML = D.tags.map(t => `<span class="chip tag"${vtc(t)}>#${esc(t)}<button type="button" data-v="tag-rm" data-t="${esc(t)}" aria-label="Togli il tag ${esc(t)}">${ic('close')}</button></span>`).join('');
+    const rest = allTags().filter(([t]) => !D.tags.includes(t));
+    $('#vTagList', el).innerHTML = rest.map(([t]) => `<option value="${esc(t)}">`).join('');
+    const sg = $('#vTagSugg', el);
+    if (sg) sg.innerHTML = rest.length ? `<span class="muted">Usati di più:</span> ` + rest.sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t]) => `<button type="button" class="chip tag" data-v="tag-add" data-t="${esc(t)}"${vtc(t)}>+ #${esc(t)}</button>`).join('') : '';
+  };
+  const tagIn = $('#vTagIn', el);
+  const addTag = () => {
+    const v = tagIn.value.split(',').map(normTag).filter(Boolean);
+    tagIn.value = '';
+    if (!v.length) return;
+    D.tags = [...new Set([...D.tags, ...v])].slice(0, 30);
+    D.changed = true;
+    paintTags();
+  };
+  tagIn.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); addTag(); }
+    if (ev.key === 'Backspace' && !tagIn.value && D.tags.length) { D.tags.pop(); D.changed = true; paintTags(); }
+  });
+  tagIn.addEventListener('change', () => { if (tagIn.value && allTags().some(([x]) => x === normTag(tagIn.value))) addTag(); });
+  tagIn.addEventListener('blur', addTag);
+  paintTags();
   const form = $('#vEdit', el);
   form.addEventListener('input', () => { D.changed = true; });
   form.addEventListener('submit', ev => { ev.preventDefault(); doSave(el, e); });
@@ -753,6 +1150,8 @@ function paintEdit(el, e, d0) {
       case 'pwgen': { const p = await genDialog(); if (p) { pw.value = p; pw.type = 'text'; D.changed = true; } break; }
       case 'addfield': $('#vFields', el).insertAdjacentHTML('beforeend', fieldEdit({ k: '', v: '', h: false })); D.changed = true; break;
       case 'delfield': b.closest('.vfe').remove(); D.changed = true; break;
+      case 'tag-rm': D.tags = D.tags.filter(t => t !== b.dataset.t); D.changed = true; paintTags(); break;
+      case 'tag-add': D.tags = [...new Set([...D.tags, b.dataset.t])]; D.changed = true; paintTags(); break;
     }
   };
   if (isNew) setTimeout(() => { const t = $('#vTitle', el); if (t && !('ontouchstart' in window)) t.focus(); }, 50);
@@ -766,7 +1165,8 @@ function fieldEdit(f) {
 function readForm(el) {
   const f = $('#vEdit', el);
   const val = n => f.elements[n].value;
-  const tags = [...new Set(val('tags').split(',').map(t => t.trim().replace(/^#/, '')).filter(Boolean))].slice(0, 30);
+  const pend = $('#vTagIn', el).value.split(',').map(normTag).filter(Boolean);
+  const tags = [...new Set([...(D && D.tags) || [], ...pend])].slice(0, 30);
   const fields = $$('.vfe', el).map(r => ({ k: $('[data-f=k]', r).value.trim(), v: $('[data-f=v]', r).value, h: $('[data-f=h]', r).checked })).filter(x => x.k || x.v);
   return { title: val('title').trim(), user: val('user'), pw: val('pw'), url: val('url').trim(), notes: val('notes'), tags, fields };
 }
@@ -805,7 +1205,7 @@ async function doSave(el, e, force = false) {
     const old = cur.d;
     const hist = [...(old.hist || [])];
     if (old.pw && old.pw !== nd.pw) hist.unshift({ pw: old.pw, user: old.user, at: new Date().toISOString(), by: keys.uid });
-    const obj = { ...nd, hist: hist.slice(0, 20) };
+    const obj = { ...nd, hist: hist.slice(0, 20), atts: old.atts || [] };
     const body = { kv: cur.row.kv, base_rev: cur.row.rev, data: await K.sealEntry(cur.key, keys, cur.row.id, cur.row.kv, cur.row.rev + 1, obj) };
     try {
       const r = await api('PUT', `vault/${encodeURIComponent(cur.row.id)}`, body);

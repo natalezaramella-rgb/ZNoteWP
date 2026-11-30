@@ -217,7 +217,7 @@ async function loadEntries(force = false) {
   return LOADING;
 }
 
-const pub = e => ({ id: e.id, title: e.d.title || hostOf(e.d.url) || 'Senza titolo', user: e.d.user || '', url: e.d.url || '', host: hostOf(e.d.url), ok: e.ok, canWrite: e.canWrite, shared: e.row.owner !== (MEM && MEM.uid) });
+const pub = e => ({ id: e.id, title: e.d.title || hostOf(e.d.url) || 'Senza titolo', user: e.d.user || '', url: e.d.url || '', host: hostOf(e.d.url), tags: Array.isArray(e.d.tags) ? e.d.tags.map(String) : [], notes: String(e.d.notes || '').slice(0, 2000), ok: e.ok, canWrite: e.canWrite, shared: e.row.owner !== (MEM && MEM.uid) });
 const fillable = u => { try { const x = new URL(u); return x.protocol === 'https:' || x.hostname === 'localhost' || x.hostname === '127.0.0.1'; } catch (e) { return false; } };
 async function matchesFor(url) {
   const ent = await loadEntries();

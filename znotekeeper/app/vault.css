@@ -58,3 +58,33 @@
 /* Guida all'importazione da Google (1.24.0) */
 .ghelp{margin:10px 0 4px;padding-left:20px;display:flex;flex-direction:column;gap:10px;line-height:1.45}
 .ghelp code{font-family:var(--f-mono,monospace);font-size:.92em;background:var(--chip,rgba(127,127,127,.15));padding:1px 5px;border-radius:5px;word-break:break-all}
+
+/* 2.0.0: tag colorati, barra dei tag, ricerca, allegati, selezione multipla */
+.vhead-act{display:flex;align-items:center;justify-content:space-between}
+.vhead-act .linkbtn{text-transform:none;letter-spacing:0;font-size:12.5px;min-height:24px;padding:0 4px}
+.vtags .chip.tag{font-size:12.5px;padding:4px 9px;cursor:pointer}
+.vtagbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 16px 6px}
+.vtagbar[hidden]{display:none}
+.vtagbar .chip{font-size:12.5px;padding:4px 9px;cursor:pointer}
+.vtagbar .linkbtn{min-height:26px;padding:0 4px;font-size:12.5px}
+.app:not(.desk) .vtagbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.app:not(.desk) .vtagbar>*{flex:0 0 auto}
+.vhint{margin:0 18px 6px;font-size:12.5px;color:var(--muted)}
+.vwhy{font-size:12px;color:var(--muted);font-style:italic;margin-top:2px}
+.vchips .chip.tag{font-size:11.5px;padding:2px 7px}
+.vtagv{display:flex;flex-wrap:wrap;gap:6px}
+.vtagv .chip{cursor:pointer}
+.vtagedit{border-bottom:0}
+.vtagedit #vTagChips{display:contents}
+.vtagsugg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;margin-top:4px}
+.vtagsugg .chip{font-size:12px;padding:3px 8px;cursor:pointer;opacity:.85}
+.vatts .vval{flex:1;min-width:0}
+.dropping{outline:2px dashed var(--accent);outline-offset:-6px}
+.vselbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 12px 6px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.vselbar[hidden]{display:none}
+.vselbar .vseln{flex:1;font-size:13px;color:var(--muted);min-width:70px}
+.vchk{width:26px;height:26px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;flex:0 0 auto;margin:0 4px;color:var(--accent-ink);background:transparent}
+.vchk .i{width:16px;height:16px}
+.vpicked .vchk{background:var(--accent);border-color:var(--accent)}
+.page-row.vpicked{background:var(--accent-soft)}
+.vselecting [data-v="selmode"]{color:var(--accent)}
