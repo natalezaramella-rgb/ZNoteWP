@@ -115,18 +115,23 @@ button{background:none;border:0;padding:0;cursor:pointer}
 @keyframes blink{50%{opacity:.25}}
 .work{flex:1;display:flex;min-height:0}
 .main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
-.scroll{flex:1;overflow-y:auto;min-height:0;padding:18px 28px 80px;position:relative}
+.scroll{flex:1;overflow-y:auto;min-height:0;padding:14px 24px 80px;position:relative}
 .wrap{max-width:900px;margin:0 auto;container-type:inline-size}
 .titlein{font-family:var(--f-display);font-size:27px;font-weight:700;letter-spacing:-.02em;border:0;background:none;outline:none;width:100%;padding:0;color:var(--ink)}
 .titlein::placeholder{color:var(--muted)}
-.metas{display:flex;flex-wrap:wrap;gap:6px 8px;margin:10px 0 8px;align-items:center}
-.mf{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;color:var(--muted);font-size:13px;border:1px solid transparent;min-width:0}
-.mf:hover,.mf:focus-within{background:var(--surface-2);border-color:var(--line)}
-.mf input,.mf select{border:0;background:none;outline:none;color:var(--ink);font-size:13px;padding:0;min-width:0}
-.mf input{width:170px}
-.mf .auto{font-size:10.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:0 5px;border-radius:4px}
-.mf b{color:var(--ink);font-weight:600}
-.people{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.metas{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);margin:10px 0 8px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mf{display:flex;flex-direction:column;gap:1px;padding:6px 12px;min-width:0;border-left:1px solid var(--line);color:var(--ink);font-size:13.5px}
+.mf:first-child{border-left:0}
+.mf:hover,.mf:focus-within{background:var(--surface-2)}
+.mf .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--muted)}
+.mf .v{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;color:var(--ink)}
+.mf .v .i{color:var(--muted)}
+.mf .v span.d{color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.mf input,.mf select{border:0;background:none;outline:none;color:var(--ink);font-size:13.5px;padding:0;min-width:0;width:100%}
+.mf .auto{font-size:10px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:0 5px;border-radius:4px}
+.mf b{font-weight:600}
+.people{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 12px;border-top:1px solid var(--line)}
+@container (max-width:600px){.metas{grid-template-columns:1fr 1fr}.mf.c-when{grid-column:1 / -1;border-bottom:1px solid var(--line)}.mf.c-when + .mf{border-left:0}}
 .people .lab{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;margin-right:2px}
 .pc{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 3px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:13px;font-weight:600}
 .pc .av{margin:0;border:0;width:22px;height:22px}
@@ -139,7 +144,7 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .addp input{border:0;background:none;outline:none;width:110px;font-size:13px;color:var(--ink)}
 
 /* barra di formattazione */
-.tb{display:flex;align-items:center;gap:2px;padding:6px 0;position:sticky;top:-18px;background:var(--surface);z-index:3;flex-wrap:wrap}
+.tb{display:flex;align-items:center;gap:2px;padding:4px 0;border-bottom:1px solid var(--line);margin-bottom:4px;position:sticky;top:-14px;background:var(--surface);z-index:3;flex-wrap:wrap}
 .tb .ib{width:34px;height:34px}
 .tb .sep{width:1px;height:20px;background:var(--line);margin:0 6px}
 .tb .sp{flex:1}
@@ -269,6 +274,7 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .app.phone:not(.show-detail) .fab{display:inline-flex}
 .app.phone .head{padding-top:18px}
 .app.phone .head .btn.pri{display:none}
+.app.phone .dhead .newbtn-label{display:none}
 .back{display:none}
 .app.phone .back{display:grid}
 .app.phone .side,.app.phone .strip{display:none !important}
@@ -284,12 +290,13 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .app.phone .ed > div[data-to="A"]::after{content:"A"}
 .app.phone .ed > div[data-to="DA"]::after{content:"D·A"}
 .app.phone .lact{display:none !important}
-.app.phone .mf input{width:150px}
 .msum{display:none}
 .app.phone .msum{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px;margin:6px 0 10px;width:100%;text-align:left}
 .app.phone .msum span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.app.phone:not(.metaopen) .metas,.app.phone:not(.metaopen) .people{display:none}
-.app.phone .metas{flex-direction:column;align-items:stretch}
+.app.phone:not(.metaopen) .metas{display:none}
+.app.phone .metas{grid-template-columns:1fr}
+.app.phone .mf{border-left:0;border-top:1px solid var(--line)}
+.app.phone .mf:first-child{border-top:0}
 .ptb{display:none}
 .app.phone .ptb{display:flex;align-items:center;gap:2px;flex:none;border-top:1px solid var(--line);background:var(--surface);padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
 .ptb .ib{width:38px;height:38px}
@@ -326,10 +333,57 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .vb h4{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:16px 0 6px}
 .vb p{margin:2px 0}
 .vb ol{margin:0;padding-left:20px}
-.vb table{width:100%;border-collapse:collapse}
+.vb table{width:100%;border-collapse:collapse;color:inherit;font-size:inherit}
 .vb th,.vb td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
 .vb th{font-size:11.5px;color:var(--muted)}
-.dlg .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;align-items:center}
+.rdlg{width:min(1040px,100%);height:100%;grid-template-rows:auto 1fr auto;overflow:hidden}
+.rgrid{display:grid;grid-template-columns:330px 1fr;gap:14px;min-height:0}
+.rlist{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:4px}
+.rlh{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:2px 4px 6px}
+.rp2{display:grid;grid-template-columns:20px 22px 1fr;gap:8px;align-items:center;padding:8px;border-radius:10px;border:1px solid transparent;cursor:pointer}
+.rp2:hover{background:var(--surface-2)}
+.rp2.on{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.rp2 input[type=checkbox]{accent-color:var(--act);width:16px;height:16px}
+.rp2 .rn{min-width:0;display:grid;gap:2px}
+.rp2 .rn b{font-weight:600;font-size:13.5px}
+.rp2 small{color:var(--muted);font-size:11.5px}
+.rmail{border:1px solid transparent;background:none;border-radius:6px;padding:2px 5px;margin-left:-5px;font-size:12.5px;color:var(--muted);outline:none;width:100%}
+.rmail:hover,.rmail:focus{border-color:var(--line);background:var(--surface);color:var(--ink)}
+.rp2.nom .rmail{border:1px dashed var(--due);color:var(--ink)}
+.rp2.nom .rmail::placeholder{color:var(--due)}
+.warn{display:flex;gap:8px;font-size:12.5px;color:var(--due);background:var(--due-soft);border-radius:10px;padding:8px 10px;margin:6px 0}
+.ropt{display:flex;gap:8px;align-items:center;font-size:13px;padding:5px 4px;cursor:pointer}
+.ropt input{accent-color:var(--act)}
+.rprev{overflow-y:auto;min-height:0;border:1px solid var(--line);border-radius:12px;background:#FFFFFF;color:#1B1C1F}
+.rph{position:sticky;top:0;background:#F4F4F5;border-bottom:1px solid #E2E2E4;padding:10px 14px;font-size:12.5px;display:grid;gap:3px;color:#3A3B3F}
+.rph span{display:inline-block;width:62px;color:#7A7B80}
+.rph em{color:#B3261E}
+.mailp{padding:16px 20px 20px;font:14px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1B1C1F}
+.mailp p{margin:0 0 8px}
+.mailp .mine{border-left:4px solid #FFD500;background:#FFFBE0;border-radius:8px;padding:10px 14px;margin:12px 0 4px}
+.mailp .mh{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#5C4A00;margin-bottom:4px}
+.mailp ul{margin:0;padding-left:18px}
+.mailp li{margin:4px 0}
+.mailp li span{font-size:12.5px;color:#5E5F64}
+.mailp h5{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#6B6C71;margin:18px 0 6px}
+.mailp table{width:100%;border-collapse:collapse;font-size:13px;color:inherit}
+.mailp .kv td{padding:3px 0;vertical-align:top}
+.mailp .kv td:first-child{width:90px;color:#6B6C71}
+.mailp .grid th{text-align:left;font-size:11.5px;color:#6B6C71;font-weight:600;padding:5px 6px;border-bottom:1px solid #E2E2E4}
+.mailp .grid td{padding:6px;border-bottom:1px solid #EDEDEF;vertical-align:top}
+.mailp .grid tr.me td{background:#FFF6BF;font-weight:600}
+.mailp .none{color:#7A7B80;font-size:13px}
+.mailp .foot{margin-top:20px;font-size:12px;color:#8A8B90;border-top:1px solid #EDEDEF;padding-top:10px}
+.rnote{flex:1;font-size:12.5px;color:var(--muted);min-width:200px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.app.phone .rgrid{grid-template-columns:1fr;overflow-y:auto}
+.app.phone .rlist,.app.phone .rprev{overflow:visible}
+.app.phone .scrim{padding:0}
+.app.phone .rdlg{border-radius:0;border:0;padding:14px}
+.pc .ml{width:6px;height:6px;border-radius:50%;background:var(--act);flex:none}
+.pc .ml.no{background:transparent;border:1px solid var(--muted)}
+.sentchip{font-size:12px;color:var(--act);font-weight:600;white-space:nowrap}
 .toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#0A0C10;color:#F2F2F2;border:1px solid #2D2F32;border-radius:12px;padding:10px 10px 10px 14px;display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;z-index:11;transition:.2s;white-space:nowrap;box-shadow:var(--shadow)}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast button{color:#FFD500;font-weight:700;padding:4px 8px;border-radius:7px}
@@ -366,6 +420,7 @@ button{background:none;border:0;padding:0;cursor:pointer}
   <div><b>Responsabili e data obiettivo</b>Decisioni e azioni hanno uno o più responsabili, anche persone che non erano alla riunione (bordo tratteggiato). Con @nome nella riga (anche più di uno: «@Marta e @Luca») si compilano da soli; una data (15/12) o un giorno (venerdì) diventa la data obiettivo dell'azione. Tutto resta modificabile.</div>
   <div><b>Spazio per scrivere</b>I pannelli si chiudono singolarmente o insieme (Ctrl+.) e restano come linguette con il contatore. «Solo appunti» nasconde anche l'elenco. Sul telefono Decisioni e Azioni salgono dal basso solo quando servono.</div>
   <div class="prop"><b>Proposta: azioni nelle Attività</b>Le azioni assegnate a te finiscono da sole in Attività, nell'elenco «Riunioni», con la data obiettivo e il link alla riunione; quelle degli altri con «→ Attività». Spuntarne una da una parte la spunta anche dall'altra.</div>
+  <div class="prop"><b>Report via email a tutti</b>Ogni persona (partecipante o esterna) può avere un'email, facoltativa. «Invia report» manda a tutti il riepilogo: in cima a ciascuno le sue azioni con la data obiettivo, sotto dettagli, decisioni e tutte le azioni con le sue evidenziate. Chi non ha l'email viene segnalato. Nota: l'email parte in chiaro dal server solo al momento dell'invio; nel database resta tutto cifrato.</div>
   <div><b>Verbale</b>Dal menu ⋮: anteprima del verbale (intestazione, presenti, decisioni, tabella delle azioni, appunti), copia in Markdown o invio per email. «Prossima riunione» riparte con gli stessi partecipanti e le azioni aperte.</div>
 </div>
 
@@ -542,19 +597,18 @@ function timeHtml(m){
   const live=!m.end;
   const mins=Math.max(0,Math.round(((m.end||new Date())-m.start)/6e4));
   const dur=mins>=60?Math.floor(mins/60)+' h '+(mins%60)+' min':mins+' min';
-  return `<span class="mf" title="Compilati in automatico all'apertura">${ic('cal','sm')}<b>${fday(m.start)}</b></span>
-   <span class="mf">${ic('clock','sm')}<b>${hm(m.start)}${m.end?'–'+hm(m.end):''}</b> ${live?`<span class="auto">AUTO</span>`:''} <span>${live?'in corso da '+dur:dur}</span></span>`;
+  return `<div class="mf c-when" title="Data e ora compilate in automatico all'apertura"><span class="k">Quando</span><span class="v">${ic('cal','sm')}<b>${fday(m.start)} · ${hm(m.start)}${m.end?'–'+hm(m.end):''}</b>${live?`<span class="auto">AUTO</span>`:''}<span class="d">${live?'in corso da '+dur:'durata '+dur}</span></span></div>`;
 }
 function metaHtml(m){
   return `<div class="metas" id="metas">${timeHtml(m)}
-    <label class="mf">${ic('pin','sm')}<input id="place" list="luoghi" placeholder="Luogo" value="${esc(m.place)}"></label>
-    <label class="mf">${ic('proj','sm')}<select id="proj">${PROGETTI.map(p=>`<option ${p===m.proj?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
+    <label class="mf"><span class="k">Dove</span><span class="v">${ic('pin','sm')}<input id="place" list="luoghi" placeholder="Luogo" value="${esc(m.place)}"></span></label>
+    <label class="mf"><span class="k">Progetto</span><span class="v">${ic('proj','sm')}<select id="proj">${PROGETTI.map(p=>`<option ${p===m.proj?'selected':''}>${esc(p)}</option>`).join('')}</select></span></label>
+    <div class="people" id="people">${peopleHtml(m)}</div>
   </div>
-  <datalist id="luoghi">${LUOGHI.map(l=>`<option value="${esc(l)}">`).join('')}</datalist>
-  <div class="people" id="people">${peopleHtml(m)}</div>`;
+  <datalist id="luoghi">${LUOGHI.map(l=>`<option value="${esc(l)}">`).join('')}</datalist>`;
 }
 function peopleHtml(m){
-  return `<span class="lab">${ic('users','sm')}Partecipanti</span>${m.people.map((p,i)=>`<button class="pc ${p.absent?'absent':''}" data-pp="${i}" title="Tocca per segnare ${p.absent?'presente':'assente'}"><span class="av" style="background:${colorOf(p.n)}">${ini(p.n)}</span><span class="nm">${esc(p.n)}</span>${p.absent?'<small>assente</small>':''}${p.n!=='Io'?`<span class="x" data-rmp="${i}">×</span>`:''}</button>`).join('')}
+  return `<span class="lab">${ic('users','sm')}Partecipanti</span>${m.people.map((p,i)=>`<button class="pc ${p.absent?'absent':''}" data-pp="${i}" title="${esc(mailOf(p.n)||'senza email')} · tocca per segnare ${p.absent?'presente':'assente'}"><span class="av" style="background:${colorOf(p.n)}">${ini(p.n)}</span><span class="nm">${esc(p.n)}</span>${p.absent?'<small>assente</small>':''}<span class="ml ${mailOf(p.n)?'':'no'}" title="${mailOf(p.n)?esc(mailOf(p.n)):'senza email'}"></span>${p.n!=='Io'?`<span class="x" data-rmp="${i}">×</span>`:''}</button>`).join('')}
    <label class="addp">${ic('plus','sm')}<input id="addp" list="rubrica" placeholder="Aggiungi…"></label>
    <datalist id="rubrica">${RUBRICA.filter(n=>!m.people.some(p=>p.n===n)).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
 }
@@ -571,6 +625,7 @@ function detailHtml(m){
      <span class="crumb">Riunioni › ${esc(m.title||'Nuova riunione')}</span><span class="sp"></span>
      <span class="rec ${live?'':'off'}" id="rec">${live?'In corso':'Terminata'}</span>
      ${live?`<button class="btn ghost sm" data-end>${ic('stop','sm')}Termina</button>`:''}
+     <button class="btn ${live?'ghost':'pri'} sm" data-mail title="${m.sent?'Report inviato '+relDay(m.sent)+' alle '+hm(m.sent):'Manda a tutti il riepilogo con le azioni di ciascuno'}">${ic('mail','sm')}<span class="newbtn-label">${m.sent?'Reinvia report':'Invia report'}</span></button>
      <button class="ib ${S.focus?'on':''}" data-focus title="Solo appunti (Esc per uscire)" style="${S.phone?'display:none':''}">${ic('expand')}</button>
      <button class="ib ${S.side?'on':''}" data-side title="Pannelli Decisioni e Azioni (Ctrl+.)" style="${S.phone?'display:none':''}">${ic('panel')}</button>
      <button class="ib" data-menu aria-label="Altro">${ic('more')}</button>
@@ -665,7 +720,7 @@ function menuHtml(){
   return `<div class="menu" id="menu">
     <button data-verbale>${ic('doc','sm')}Anteprima verbale</button>
     <button data-md>${ic('copy','sm')}Copia come Markdown</button>
-    <button data-mail>${ic('mail','sm')}Invia il verbale ai partecipanti</button>
+    <button data-mail>${ic('mail','sm')}Invia report a tutti (email)</button>
     <hr><button data-nextm>${ic('next','sm')}Prossima riunione (stessi partecipanti e azioni aperte)</button>
     <button data-alltask>${ic('tasks','sm')}Manda tutte le azioni in Attività</button>
     <hr><button class="danger" data-delm>${ic('trash','sm')}Elimina riunione</button></div>`;
@@ -681,7 +736,83 @@ function verbaleHtml(m){
     <h4>Azioni</h4>${m.act.length?`<table><tr><th>Azione</th><th>Responsabili</th><th>Data obiettivo</th><th>Stato</th></tr>${m.act.map(a=>`<tr><td>${esc(a.t)}</td><td>${esc((a.resp||[]).join(', ')||'—')}</td><td>${a.due?new Date(a.due).toLocaleDateString('it-IT'):'—'}</td><td>${a.done?'fatta':'aperta'}</td></tr>`).join('')}</table>`:'<p>—</p>'}
     <h4>Appunti</h4>${lines.map(l=>l.c==='h'?`<p><b>${esc(l.t)}</b></p>`:`<p>${l.c==='li'?'• ':''}${esc(l.t)}</p>`).join('')}${m.lines.some(l=>l.c==='draw')?'<p><i>[disegno allegato]</i></p>':''}
    </div>
-   <div class="row"><button class="btn ghost" data-md>${ic('copy','sm')}Copia Markdown</button><button class="btn pri" data-mail>${ic('mail','sm')}Invia ai partecipanti</button></div>
+   <div class="row"><button class="btn ghost" data-md>${ic('copy','sm')}Copia Markdown</button><button class="btn pri" data-mail>${ic('mail','sm')}Invia report…</button></div>
+  </div></div>`;
+}
+
+/* ---------- persone con email (facoltativa) e report via email ---------- */
+const EMAIL={'Io':'io@example.com','Marta Bianchi':'marta.bianchi@example.com','Luca Ferri':'luca.ferri@example.com','Giulia Neri':'',
+ 'Paolo Conti':'p.conti@example.com','Sara Gallo':'sara.gallo@example.com','Andrea Riva':'','Fotografo Studio Luce':'info@studioluce.example',
+ 'Ufficio acquisti':'acquisti@example.com','Direzione':'','Amministratore condominio':'amministratore@example.com'};
+const mailOf=n=>EMAIL[n]||'';
+const okMail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v||'');
+function involved(m){ // partecipanti + responsabili di decisioni e azioni (anche esterni)
+  return [...new Set([...m.people.map(p=>p.n),...m.dec.flatMap(d=>d.resp||[]),...m.act.flatMap(a=>a.resp||[])])];
+}
+const R={to:null,notes:true,copy:true,off:new Set()};
+const fdate=v=>v?new Date(v+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'}):'—';
+function mailSubject(m){return `Riunione «${m.title||'senza oggetto'}» del ${m.start.toLocaleDateString('it-IT',{day:'numeric',month:'long'})}: riepilogo e azioni`;}
+function mailBody(m,n){
+  const first=n==='Io'?'':n.split(' ')[0];
+  const myA=m.act.filter(a=>(a.resp||[]).includes(n));const myD=m.dec.filter(d=>(d.resp||[]).includes(n));
+  const isP=m.people.some(p=>p.n===n);
+  const others=a=>(a.resp||[]).filter(r=>r!==n);
+  const lines=m.lines.filter(l=>l.c!=='draw'&&l.t.trim());
+  return `<div class="mailp">
+   <p>${n==='Io'?'Copia del report inviato a tutti. Qui sotto le tue azioni.':`Ciao ${esc(first)},`}</p>
+   ${n==='Io'?'':`<p>${isP?'grazie per la partecipazione. Ecco':'ti scrivo perché nella riunione qui sotto ti sono state assegnate delle attività. Ecco'} il riepilogo di «${esc(m.title||'riunione')}».</p>`}
+   <div class="mine">
+     <div class="mh">Le tue azioni${myA.length?` (${myA.length})`:''}</div>
+     ${myA.length?`<ul>${myA.map(a=>`<li><b>${esc(a.t)}</b><br><span>Data obiettivo: ${fdate(a.due)}${others(a).length?` · insieme a ${esc(others(a).join(', '))}`:''}${a.done?' · già fatta':''}</span></li>`).join('')}</ul>`:'<p class="none">Nessuna azione assegnata a te.</p>'}
+     ${myD.length?`<div class="mh" style="margin-top:10px">Decisioni di cui sei responsabile (${myD.length})</div><ul>${myD.map(d=>`<li>${esc(d.t)}</li>`).join('')}</ul>`:''}
+   </div>
+   <h5>Dettagli</h5>
+   <table class="kv"><tr><td>Quando</td><td>${fday(m.start)}, ${hm(m.start)}${m.end?'–'+hm(m.end):''}</td></tr>
+     <tr><td>Dove</td><td>${esc(m.place||'—')}</td></tr>
+     ${m.proj&&m.proj!=='Nessun progetto'?`<tr><td>Progetto</td><td>${esc(m.proj)}</td></tr>`:''}
+     <tr><td>Presenti</td><td>${m.people.filter(p=>!p.absent).map(p=>esc(p.n)).join(', ')}</td></tr>
+     ${m.people.some(p=>p.absent)?`<tr><td>Assenti</td><td>${m.people.filter(p=>p.absent).map(p=>esc(p.n)).join(', ')}</td></tr>`:''}</table>
+   <h5>Decisioni</h5>
+   ${m.dec.length?`<table class="grid"><tr><th>#</th><th>Decisione</th><th>Responsabili</th></tr>${m.dec.map((d,i)=>`<tr class="${(d.resp||[]).includes(n)?'me':''}"><td>${i+1}</td><td>${esc(d.t)}</td><td>${esc((d.resp||[]).join(', ')||'—')}</td></tr>`).join('')}</table>`:'<p class="none">Nessuna decisione.</p>'}
+   <h5>Tutte le azioni</h5>
+   ${m.act.length?`<table class="grid"><tr><th>Azione</th><th>Responsabili</th><th>Data obiettivo</th></tr>${m.act.map(a=>`<tr class="${(a.resp||[]).includes(n)?'me':''}"><td>${esc(a.t)}${a.done?' <i>(fatta)</i>':''}</td><td>${esc((a.resp||[]).join(', ')||'—')}</td><td>${fdate(a.due)}</td></tr>`).join('')}</table>`:'<p class="none">Nessuna azione.</p>'}
+   ${R.notes&&lines.length?`<h5>Appunti</h5>${lines.map(l=>l.c==='h'?`<p><b>${esc(l.t)}</b></p>`:`<p>${l.c==='li'?'• ':''}${esc(l.t)}</p>`).join('')}${m.lines.some(l=>l.c==='draw')?'<p class="none">In allegato: disegno.png</p>':''}`:''}
+   <p class="foot">Per correzioni rispondi a questa email: arriva a chi ha organizzato la riunione.<br>Inviato con ZNoteKeeper.</p>
+  </div>`;
+}
+function reportHtml(m){
+  const ppl=involved(m);if(!R.to||!ppl.includes(R.to))R.to=ppl.find(n=>n!=='Io')||ppl[0];
+  const sendable=ppl.filter(n=>n!=='Io'&&okMail(mailOf(n))&&!R.off.has(n));
+  const missing=ppl.filter(n=>n!=='Io'&&!okMail(mailOf(n)));
+  const cntA=n=>m.act.filter(a=>(a.resp||[]).includes(n)).length;
+  const isP=n=>m.people.some(p=>p.n===n);
+  const to=R.to;
+  return `<div class="scrim" data-scrim><div class="dlg rdlg" role="dialog" aria-label="Invia report">
+   <h2><span>Invia report della riunione</span><button class="ib" data-closedlg>${ic('close')}</button></h2>
+   <div class="rgrid">
+    <div class="rlist">
+      <div class="rlh">Destinatari · ${sendable.length} di ${ppl.filter(n=>n!=='Io').length}</div>
+      ${ppl.filter(n=>n!=='Io').map(n=>{const e=mailOf(n);const ok=okMail(e);return `<div class="rp2 ${n===to?'on':''} ${ok?'':'nom'}" data-rto="${esc(n)}">
+        <input type="checkbox" data-roff="${esc(n)}" ${ok&&!R.off.has(n)?'checked':''} ${ok?'':'disabled'} aria-label="Invia a ${esc(n)}">
+        <span class="av" style="background:${colorOf(n)};margin:0;border:0">${ini(n)}</span>
+        <span class="rn"><b>${esc(n)}</b> <small>${isP(n)?'partecipante':'esterno'}${cntA(n)?` · ${cntA(n)} ${cntA(n)>1?'azioni':'azione'}`:''}</small>
+          <input class="rmail" type="email" data-email="${esc(n)}" value="${esc(e)}" placeholder="email (facoltativa)"></span></div>`;}).join('')}
+      ${missing.length?`<p class="warn">${ic('mail','sm')}<span>${missing.map(esc).join(', ')} ${missing.length>1?'non hanno':'non ha'} l'email: non ${missing.length>1?'riceveranno':'riceverà'} il report. Puoi aggiungerla qui, resta salvata nella rubrica.</span></p>`:''}
+      <label class="ropt"><input type="checkbox" data-ropt="notes" ${R.notes?'checked':''}>Includi gli appunti</label>
+      <label class="ropt"><input type="checkbox" data-ropt="copy" ${R.copy?'checked':''}>Mandane una copia anche a me (${esc(mailOf('Io'))})</label>
+    </div>
+    <div class="rprev">
+      <div class="rph">
+        <div><span>Da</span>ZNoteKeeper &lt;noreply@zaramella.com&gt; · risposte a ${esc(mailOf('Io'))}</div>
+        <div><span>A</span>${okMail(mailOf(to))?`${esc(to)} &lt;${esc(mailOf(to))}&gt;`:`<em>${esc(to)}: email mancante</em>`}</div>
+        <div><span>Oggetto</span><b>${esc(mailSubject(m))}</b></div>
+      </div>
+      ${mailBody(m,to)}
+    </div>
+   </div>
+   <div class="row"><span class="rnote">Ognuno riceve la stessa email, con in cima solo le azioni che lo riguardano.</span>
+     <button class="btn ghost" data-closedlg>Annulla</button>
+     <button class="btn pri" data-rsend ${sendable.length?'':'disabled'}>${ic('mail','sm')}Invia a ${sendable.length} ${sendable.length===1?'persona':'persone'}</button></div>
   </div></div>`;
 }
 
@@ -851,7 +982,7 @@ function render(){
   readEditor();
   const m=cur();
   app.innerHTML=navHtml()+listHtml()+(m?detailHtml(m):`<section class="detail"><div class="pempty" style="margin:auto">Nessuna riunione selezionata.</div></section>`)+bnavHtml()
-    +`<button class="fab" data-new>${ic('plus')}Nuova riunione</button>`+(S.menu?menuHtml():'')+(S.dlg==='verbale'&&m?verbaleHtml(m):'');
+    +`<button class="fab" data-new>${ic('plus')}Nuova riunione</button>`+(S.menu?menuHtml():'')+(S.dlg==='verbale'&&m?verbaleHtml(m):'')+(S.dlg==='report'&&m?reportHtml(m):'');
   layout();
   if(m){mountEditor(m);refreshSide();}
 }
@@ -865,7 +996,7 @@ function refreshSide(bumpKind){
 }
 function refreshList(){const it=document.getElementById('items');if(!it)return;const tmp=document.createElement('div');tmp.innerHTML=listHtml();it.innerHTML=tmp.querySelector('#items').innerHTML;}
 function refreshMeta(){const m=cur();const p=document.getElementById('people');if(p)p.innerHTML=peopleHtml(m);const s=document.querySelector('.msum');if(s)s.outerHTML=summaryHtml(m);refreshSide();refreshList();}
-setInterval(()=>{const m=cur();if(!m||m.end)return;const ms=document.getElementById('metas');if(ms){const n=ms.querySelectorAll('.mf');const tmp=document.createElement('div');tmp.innerHTML=timeHtml(m);n[1].outerHTML=tmp.children[1].outerHTML;}},20000);
+setInterval(()=>{const m=cur();if(!m||m.end)return;const c=document.querySelector('#metas .c-when');if(c){const tmp=document.createElement('div');tmp.innerHTML=timeHtml(m);c.replaceWith(tmp.firstElementChild);}},20000);
 
 /* ---------- eventi ---------- */
 document.addEventListener('selectionchange',trackSel);
@@ -883,6 +1014,9 @@ app.addEventListener('change',e=>{
   const t=e.target;const m=cur();
   if(t.id==='proj'){m.proj=t.value;return;}
   if(t.id==='addp'){addPerson(t.value);return;}
+  if(t.dataset.email!==undefined){const v=t.value.trim();if(v&&!okMail(v)){t.style.borderColor='var(--danger)';return;}EMAIL[t.dataset.email]=v;R.to=t.dataset.email;rerenderReport();refreshMeta();return;}
+  if(t.dataset.roff!==undefined){if(t.checked)R.off.delete(t.dataset.roff);else R.off.add(t.dataset.roff);rerenderReport();return;}
+  if(t.dataset.ropt){R[t.dataset.ropt]=t.checked;rerenderReport();return;}
   if(t.dataset.auto!==undefined){S.autoTask=t.checked;if(t.checked){let n=0;m.act.forEach(a=>{if(mine(a)&&!a.task){a.task=true;n++;}});refreshSide();if(n)toast(`${n} azioni tue messe in Attività`);}return;}
   if(t.dataset.addresp!==undefined){addResp(t);return;}
   const row=t.closest('[data-aid]');if(!row)return;const a=m.act.find(x=>x.id===row.dataset.aid);
@@ -910,6 +1044,7 @@ app.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-open]');const m=cur();
   if(S.menu&&!e.target.closest('#menu')&&!e.target.closest('[data-menu]')){S.menu=false;document.getElementById('menu')?.remove();}
   if(e.target.matches('[data-scrim]')){S.dlg=null;render();return;}
+  const rr=e.target.closest('[data-rto]');if(rr&&!e.target.closest('input')){R.to=rr.dataset.rto;rerenderReport();return;}
   if(!b)return;const d=b.dataset;
   if(d.open){readEditor();S.sel=d.open;S.detail=true;S.sheet=null;S.metaOpen=false;render();return;}
   if(d.new!==undefined){newMeeting();return;}
@@ -933,7 +1068,8 @@ app.addEventListener('click',e=>{
   if(d.verbale!==undefined){readEditor();S.menu=false;S.dlg='verbale';render();return;}
   if(d.closedlg!==undefined){S.dlg=null;render();return;}
   if(d.md!==undefined){S.menu=false;document.getElementById('menu')?.remove();toast('Verbale copiato in Markdown (finto, è un mockup)');return;}
-  if(d.mail!==undefined){S.menu=false;S.dlg=null;render();toast('Si aprirebbe la bozza email per i presenti');return;}
+  if(d.mail!==undefined){readEditor();S.menu=false;S.dlg='report';render();return;}
+  if(d.rsend!==undefined){const ppl=involved(m).filter(n=>n!=='Io'&&okMail(mailOf(n))&&!R.off.has(n));m.sent=new Date();S.dlg=null;render();toast(`Report inviato a ${ppl.length} persone${R.copy?' + copia a te':''}`);return;}
   if(d.alltask!==undefined){S.menu=false;document.getElementById('menu')?.remove();let n=0;m.act.forEach(a=>{if(!a.task&&!a.done){a.task=true;n++;}});refreshSide();toast(n?`${n} azioni messe in Attività › Riunioni`:'Sono già tutte in Attività');return;}
   if(d.nextm!==undefined){nextMeeting();return;}
   if(d.delm!==undefined){S.menu=false;document.getElementById('menu')?.remove();toast('Nell’app chiederebbe conferma prima di eliminare');return;}
@@ -943,6 +1079,7 @@ app.addEventListener('click',e=>{
   if(d.totask!==undefined&&row){const a=m.act.find(x=>x.id===row.dataset.aid);a.task=true;refreshSide();toast(`In Attività › Riunioni${a.resp.length&&!mine(a)?' (responsabili: '+a.resp.map(r=>r.split(' ')[0]).join(', ')+')':''}`);return;}
   if(d.del&&row){if(d.del==='dec')m.dec=m.dec.filter(x=>x.id!==row.dataset.did);else m.act=m.act.filter(x=>x.id!==row.dataset.aid);refreshSide();refreshList();return;}
 });
+function rerenderReport(){const sc=document.querySelector('.rdlg');if(!sc)return;const st=sc.querySelector('.rprev').scrollTop;const tmp=document.createElement('div');tmp.innerHTML=reportHtml(cur());sc.parentNode.replaceWith(tmp.firstElementChild);}
 function itemOf(el){const m=cur();const row=el.closest('[data-did],[data-aid]');if(!row)return null;return row.dataset.did?m.dec.find(x=>x.id===row.dataset.did):m.act.find(x=>x.id===row.dataset.aid);}
 function refocusResp(t){const row=t.closest('[data-did],[data-aid]');const sel=row.dataset.did?`[data-did="${row.dataset.did}"]`:`[data-aid="${row.dataset.aid}"]`;document.querySelector(`#${S.phone?'sheet':'side'} ${sel} [data-addresp]`)?.focus();}
 function addResp(t){
