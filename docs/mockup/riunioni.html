@@ -233,6 +233,17 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .chipf select,.chipf input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:16px}
 .chipf.none{color:var(--due);border-style:dashed}
 .chipf.late{color:var(--danger)}
+.chipf.ext{border-style:dashed}
+.chipf .rx{color:var(--muted);font-weight:400;font-size:14px;line-height:1;padding:0 0 0 2px;display:none}
+.chipf.rp:hover .rx,.chipf.rp:focus-within .rx{display:inline}
+@media (hover:none){.chipf .rx{display:inline}}
+.chipf.addr input{position:static;opacity:1;width:24px;border:0;background:none;outline:none;font-size:12px;font-weight:600;color:var(--ink);padding:0;cursor:text;transition:width .15s}
+.chipf.addr.none input{width:92px}
+.chipf.addr input:focus{width:140px}
+.chipf.addr input::placeholder{color:inherit}
+.chipf.addr input::-webkit-calendar-picker-indicator{display:none !important}
+.dli{grid-template-columns:22px 1fr auto;row-gap:4px}
+.dli .am{grid-column:2 / 4}
 .intask{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;color:var(--act);padding:2px 7px;border-radius:6px;background:var(--act-soft);white-space:nowrap}
 .totask{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--muted);padding:2px 7px;border-radius:6px;border:1px dashed var(--line);white-space:nowrap}
 .totask:hover{color:var(--ink);border-color:var(--muted)}
@@ -352,9 +363,9 @@ button{background:none;border:0;padding:0;cursor:pointer}
 <div class="legend">
   <div><b>Si apre e parte da sola</b>«Nuova riunione» compila data e ora d'inizio e mette te tra i partecipanti. «Termina» salva l'ora di fine. Luogo e partecipanti propongono quelli già usati. Tocca un partecipante per segnarlo assente.</div>
   <div><b>Copia senza riscrivere</b>Il cursore su una riga basta: non serve selezionarla. Con più righe selezionate ne nasce una voce per riga. La riga resta negli appunti con l'etichetta Decisione o Azione, e dal pannello si torna alla riga con ↩.</div>
-  <div><b>Azioni già compilate</b>Se la riga contiene @nome (es. @Marta) il «Chi» si compila da solo; se contiene una data (15/12) o un giorno (venerdì) si compila la scadenza. Tutto resta modificabile nella tabellina.</div>
+  <div><b>Responsabili e data obiettivo</b>Decisioni e azioni hanno uno o più responsabili, anche persone che non erano alla riunione (bordo tratteggiato). Con @nome nella riga (anche più di uno: «@Marta e @Luca») si compilano da soli; una data (15/12) o un giorno (venerdì) diventa la data obiettivo dell'azione. Tutto resta modificabile.</div>
   <div><b>Spazio per scrivere</b>I pannelli si chiudono singolarmente o insieme (Ctrl+.) e restano come linguette con il contatore. «Solo appunti» nasconde anche l'elenco. Sul telefono Decisioni e Azioni salgono dal basso solo quando servono.</div>
-  <div class="prop"><b>Proposta: azioni nelle Attività</b>Le azioni assegnate a te finiscono da sole in Attività, nell'elenco «Riunioni», con scadenza e link alla riunione; quelle degli altri con «→ Attività». Spuntarne una da una parte la spunta anche dall'altra.</div>
+  <div class="prop"><b>Proposta: azioni nelle Attività</b>Le azioni assegnate a te finiscono da sole in Attività, nell'elenco «Riunioni», con la data obiettivo e il link alla riunione; quelle degli altri con «→ Attività». Spuntarne una da una parte la spunta anche dall'altra.</div>
   <div><b>Verbale</b>Dal menu ⋮: anteprima del verbale (intestazione, presenti, decisioni, tabella delle azioni, appunti), copia in Markdown o invio per email. «Prossima riunione» riparte con gli stessi partecipanti e le azioni aperte.</div>
 </div>
 
@@ -399,6 +410,7 @@ const IC={
  close:'<path d="M6 6l12 12M18 6L6 18"/>',
  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
  fold:'<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+ target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9" fill="currentColor"/>',
  stop:'<rect x="6" y="6" width="12" height="12" rx="2.5"/>',
 };
 const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -407,7 +419,7 @@ let uid=100;const nid=p=>p+(++uid);
 
 /* ---------- dati di prova ---------- */
 const COL=['--s1','--s2','--s3','--s4','--s5','--s6'];
-const RUBRICA=['Io','Marta Bianchi','Luca Ferri','Giulia Neri','Paolo Conti','Sara Gallo','Andrea Riva'];
+const RUBRICA=['Io','Marta Bianchi','Luca Ferri','Giulia Neri','Paolo Conti','Sara Gallo','Andrea Riva','Fotografo Studio Luce','Ufficio acquisti','Direzione','Amministratore condominio'];
 const colorOf=n=>`var(${COL[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%COL.length]})`;
 const ini=n=>n==='Io'?'IO':n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
 const LUOGHI=['Sala riunioni 2','Online (Teams)','Ufficio Marta','Bar sotto l’ufficio'];
@@ -422,21 +434,21 @@ let M=[
    L('Proposte','h'),L('Si rifà con WordPress, niente sviluppo su misura','li',{to:'D',id:'l5'}),L('Pagamento quote con bonifico e PayPal, niente contanti','li'),
    L('@Marta manda le foto dei corsi entro venerdì','li',{to:'A',id:'l7'}),L('Luca prepara il calendario partite in un foglio condiviso','li'),
    L('Schema pagine abbozzato alla lavagna:',''),L('','draw',{id:'w1'}),L('Rivederci tra due settimane con la bozza','')],
-  dec:[{id:'d1',t:'Si rifà con WordPress, niente sviluppo su misura',src:'l5'}],
-  act:[{id:'a1',t:'Mandare le foto dei corsi',who:'Marta Bianchi',due:'fri',done:false,task:false,src:'l7'}]},
+  dec:[{id:'d1',t:'Si rifà con WordPress, niente sviluppo su misura',resp:['Luca Ferri'],src:'l5'}],
+  act:[{id:'a1',t:'Mandare le foto dei corsi',resp:['Marta Bianchi','Fotografo Studio Luce'],due:'fri',done:false,task:false,src:'l7'}]},
  {id:'m2',title:'Revisione budget 2027',start:at(-1,15,0),end:at(-1,16,10),place:'Online (Teams)',proj:'Nessun progetto',
   people:[{n:'Io'},{n:'Paolo Conti'},{n:'Sara Gallo'}],
   lines:[L('Spese software +12% rispetto al 2026',''),L('Taglio delle licenze non usate (circa 9)','li',{to:'D',id:'b2'}),L('Io verifico i rinnovi automatici entro il 15/12','li',{to:'A',id:'b3'})],
-  dec:[{id:'d2',t:'Taglio delle licenze non usate (circa 9)',src:'b2'},{id:'d3',t:'Budget formazione invariato',src:null}],
-  act:[{id:'a2',t:'Verificare i rinnovi automatici',who:'Io',due:'12-15',done:false,task:true,src:'b3'},{id:'a3',t:'Elenco licenze per reparto',who:'Sara Gallo',due:'12-05',done:true,task:false,src:null}]},
+  dec:[{id:'d2',t:'Taglio delle licenze non usate (circa 9)',resp:['Io','Ufficio acquisti'],src:'b2'},{id:'d3',t:'Budget formazione invariato',resp:['Direzione'],src:null}],
+  act:[{id:'a2',t:'Verificare i rinnovi automatici',resp:['Io'],due:'12-15',done:false,task:true,src:'b3'},{id:'a3',t:'Elenco licenze per reparto',resp:['Sara Gallo','Paolo Conti'],due:'12-05',done:true,task:false,src:null}]},
  {id:'m3',title:'Punto settimanale officina',start:at(-4,8,45),end:at(-4,9,20),place:'Ufficio Marta',proj:'Gestionale officina',
   people:[{n:'Io'},{n:'Marta Bianchi'},{n:'Andrea Riva'}],
   lines:[L('Import listino ricambi completato',''),L('Firma del cliente sul tablet: serve un modello','li',{to:'A',id:'c2'})],
-  dec:[],act:[{id:'a4',t:'Scegliere il modello di tablet per la firma',who:'Andrea Riva',due:'12-10',done:false,task:false,src:'c2'}]},
+  dec:[],act:[{id:'a4',t:'Scegliere il modello di tablet per la firma',resp:['Andrea Riva'],due:'12-10',done:false,task:false,src:'c2'}]},
  {id:'m4',title:'Assemblea condominio',start:at(-9,21,0),end:at(-9,22,40),place:'Androne scala B',proj:'Nessun progetto',
   people:[{n:'Io'},{n:'Giulia Neri'},{n:'Paolo Conti'}],
   lines:[L('Preventivo tetto: tre ditte',''),L('Si sceglie la ditta con garanzia 10 anni','',{to:'D',id:'e2'})],
-  dec:[{id:'d4',t:'Si sceglie la ditta con garanzia 10 anni',src:'e2'}],act:[]},
+  dec:[{id:'d4',t:'Si sceglie la ditta con garanzia 10 anni',resp:['Amministratore condominio'],src:'e2'}],act:[]},
 ];
 const DRAW={w1:sampleSketch()};
 function sampleSketch(){ // schema pagine disegnato «a mano»: rettangoli e frecce
@@ -470,21 +482,32 @@ function relDay(d){const t=new Date(today.getFullYear(),today.getMonth(),today.g
 
 /* ---------- interpretazione delle righe ---------- */
 function clean(t){return t.replace(/^\s*(#{1,3}\s+|[-*]\s+|\[[ x]\]\s+|\d+[.)]\s+)/,'').trim();}
+function findPerson(name,m){
+  const k=name.toLowerCase();
+  const all=[...m.people.map(p=>p.n),...RUBRICA];
+  return all.find(n=>n.toLowerCase()===k)||all.find(n=>n.toLowerCase().startsWith(k))||all.find(n=>n.toLowerCase().split(' ').some(w=>w===k));
+}
+function parseResp(t,m){ // @nome (anche più d'uno, anche esterni), «Io …» o nome di un partecipante a inizio riga
+  const r=[];
+  for(const x of t.matchAll(/@([A-Za-zÀ-ú][\wÀ-ú.]*)/g)){let n=findPerson(x[1],m);if(!n){n=x[1].charAt(0).toUpperCase()+x[1].slice(1);RUBRICA.push(n);}if(!r.includes(n))r.push(n);}
+  if(!r.length&&/^(io|faccio io)\b/i.test(t))r.push('Io');
+  if(!r.length){const p=m.people.find(p=>p.n!=='Io'&&new RegExp('^'+p.n.split(' ')[0]+'\\b','i').test(t));if(p)r.push(p.n);}
+  return r;
+}
+function stripResp(t){let x=t.replace(/(\s+e)?\s*@[A-Za-zÀ-ú][\wÀ-ú.]*/g,'').replace(/^\s*[,e]\s+/,'').trim();return x.charAt(0).toUpperCase()+x.slice(1);}
 function parseAction(t,m){
-  let who='',due='';
-  const at=t.match(/@([A-Za-zÀ-ú]+)/);
-  if(at){const p=m.people.find(p=>p.n.toLowerCase().startsWith(at[1].toLowerCase()));if(p)who=p.n;}
-  if(!who&&/^(io|faccio io)\b/i.test(t))who='Io';
-  if(!who){const p=m.people.find(p=>p.n!=='Io'&&new RegExp('^'+p.n.split(' ')[0]+'\\b','i').test(t));if(p)who=p.n;}
+  const resp=parseResp(t,m);let due='';
   const dm=t.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
   if(dm){due=dueToIso(String(dm[2]).padStart(2,'0')+'-'+String(dm[1]).padStart(2,'0'));}
   else{const gg=['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];const i=gg.findIndex(g=>new RegExp('\\b'+g+'\\b','i').test(t));
     if(i>=0){const d=new Date(today);d.setDate(d.getDate()+((i-d.getDay()+7)%7||7));due=d.toLocaleDateString("sv-SE");}
     else if(/\bdomani\b/i.test(t)){const d=new Date(today);d.setDate(d.getDate()+1);due=d.toLocaleDateString("sv-SE");}}
-  let tx=t.replace(/@[A-Za-zÀ-ú]+\s*/,'').replace(/\s*(entro\s+(il\s+)?)?\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/i,'').replace(/\s*entro\s+(domani|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)\b/i,'').trim();
-  tx=tx.charAt(0).toUpperCase()+tx.slice(1);
-  return {t:tx||t,who,due};
+  let tx=t.replace(/\s*(entro\s+(il\s+)?)?\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/i,'').replace(/\s*entro\s+(domani|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)\b/i,'');
+  tx=stripResp(tx);
+  return {t:tx||t,resp,due};
 }
+function parseDecision(t,m){return {t:stripResp(t)||t,resp:parseResp(t,m)};}
+const mine=it=>(it.resp||[]).includes('Io');
 
 /* ---------- HTML ---------- */
 function navHtml(){
@@ -499,7 +522,7 @@ function bnavHtml(){
 function avs(m){return `<span class="avs">${m.people.slice(0,4).map(p=>`<span class="av" style="background:${colorOf(p.n)}" title="${esc(p.n)}">${ini(p.n)}</span>`).join('')}</span>`;}
 function listHtml(){
   const q=S.q.trim().toLowerCase();
-  const ms=M.filter(m=>!q||[m.title,m.place,m.proj,...m.people.map(p=>p.n),...m.lines.map(l=>l.t),...m.dec.map(d=>d.t),...m.act.map(a=>a.t+' '+a.who)].join(' ').toLowerCase().includes(q))
+  const ms=M.filter(m=>!q||[m.title,m.place,m.proj,...m.people.map(p=>p.n),...m.lines.map(l=>l.t),...m.dec.map(d=>d.t+' '+(d.resp||[]).join(' ')),...m.act.map(a=>a.t+' '+(a.resp||[]).join(' '))].join(' ').toLowerCase().includes(q))
             .sort((a,b)=>b.start-a.start);
   const grp=m=>{const n=Math.round((new Date(today.toDateString())-new Date(m.start.toDateString()))/864e5);return n===0?'Oggi':n<7?'Ultimi 7 giorni':'Prima';};
   let last='',out='';
@@ -592,29 +615,34 @@ function stripHtml(m){
    <button class="d" data-openpan="dec" id="stD"><b><span>${m.dec.length}</span></b>Decisioni</button>
    <button class="a" data-openpan="act" id="stA"><b><span>${m.act.length}</span></b>Azioni</button>`;
 }
+function respHtml(it,m){
+  const known=new Set(m.people.map(p=>p.n));
+  return (it.resp||[]).map((n,i)=>`<span class="chipf rp ${known.has(n)?'':'ext'}" title="${esc(n)}${known.has(n)?'':' · non era alla riunione'}"><span class="av" style="background:${colorOf(n)};width:16px;height:16px;font-size:8px;border:0;margin:0">${ini(n)}</span>${esc(n==='Io'?'Io':known.has(n)?n.split(' ')[0]:(n.length>18?n.slice(0,17)+'…':n))}<button class="rx" data-rmresp="${i}" aria-label="Togli ${esc(n)}">×</button></span>`).join('')
+   +`<label class="chipf addr ${(it.resp||[]).length?'':'none'}">${ic('users')}<input data-addresp list="rubrica-all" placeholder="${(it.resp||[]).length?'+':'Responsabile?'}" aria-label="Aggiungi responsabile"></label>`;
+}
+function rubricaAll(m){return `<datalist id="rubrica-all">${[...new Set([...m.people.map(p=>p.n),...RUBRICA])].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;}
 function decBody(m){
   return (m.dec.length?m.dec.map((d,i)=>`<div class="dli" data-did="${d.id}"><span class="n">${i+1}.</span><div class="tx" contenteditable="true" data-edit="dec">${esc(d.t)}</div>
-     <span style="display:flex">${d.src?`<button class="src" data-goto="${d.src}" title="Vai alla riga negli appunti">${ic('ret','sm')}</button>`:''}<button class="src" data-del="dec" title="Elimina">${ic('trash','sm')}</button></span></div>`).join('')
+     <span style="display:flex">${d.src?`<button class="src" data-goto="${d.src}" title="Vai alla riga negli appunti">${ic('ret','sm')}</button>`:''}<button class="src" data-del="dec" title="Elimina">${ic('trash','sm')}</button></span><div class="am">${respHtml(d,m)}</div></div>`).join('')
     :`<div class="pempty">Nessuna decisione. Metti il cursore su una riga degli appunti e premi «Decisione».</div>`)
-   +`<div class="addrow">${ic('plus','sm')}<input data-add="dec" placeholder="Scrivi una decisione…"></div>`;
+   +`<div class="addrow">${ic('plus','sm')}<input data-add="dec" placeholder="Scrivi una decisione…"></div>`+rubricaAll(m);
 }
-function dueLabel(v){if(!v)return'Entro?';const d=new Date(v+'T12:00');const t=new Date(today.toDateString());const n=Math.round((d-t)/864e5);
+function dueLabel(v){if(!v)return'Data obiettivo?';const d=new Date(v+'T12:00');const t=new Date(today.toDateString());const n=Math.round((d-t)/864e5);
   return n===0?'oggi':n===1?'domani':`${GG[d.getDay()]} ${d.getDate()} ${MM[d.getMonth()]}`;}
 function actBody(m){
-  const opts=a=>`<option value="" ${a.who?'':'selected'}>Chi?</option>`+m.people.map(p=>`<option ${p.n===a.who?'selected':''} value="${esc(p.n)}">${esc(p.n)}</option>`).join('');
   const late=a=>a.due&&!a.done&&new Date(a.due+'T23:59')<today;
-  return (m.act.length?`<div class="ahead"><span></span><span>Azione · chi · entro</span></div>
+  return (m.act.length?`<div class="ahead"><span></span><span>Azione · responsabili · data obiettivo</span></div>
     ${m.act.map(a=>`<div class="arow ${a.done?'done':''}" data-aid="${a.id}">
       <button class="ck" data-done aria-label="Fatta">${a.done?ic('check'):''}</button>
       <div class="tx" contenteditable="true" data-edit="act">${esc(a.t)}</div>
       <span class="ops">${a.src?`<button class="src" data-goto="${a.src}" title="Vai alla riga negli appunti">${ic('ret','sm')}</button>`:''}<button class="src" data-del="act" title="Elimina">${ic('trash','sm')}</button></span>
       <div class="am">
-        <label class="chipf ${a.who?'':'none'}">${a.who?`<span class="av" style="background:${colorOf(a.who)};width:16px;height:16px;font-size:8px;border:0;margin:0">${ini(a.who)}</span>${esc(a.who==='Io'?'Io':a.who.split(' ')[0])}`:ic('users')+'Chi?'}<select data-who aria-label="Chi">${opts(a)}</select></label>
-        <label class="chipf ${a.due?(late(a)?'late':''):'none'}">${ic('cal')}${dueLabel(a.due)}<input type="date" data-due value="${a.due||''}" aria-label="Scadenza"></label>
+        ${respHtml(a,m)}
+        <label class="chipf ${a.due?(late(a)?'late':''):'none'}">${ic('target')}${dueLabel(a.due)}<input type="date" data-due value="${a.due||''}" aria-label="Data obiettivo"></label>
         ${a.task?`<span class="intask" title="Si trova in Attività › Riunioni">${ic('tasks')}In Attività</span>`:`<button class="totask" data-totask title="Crea l'attività nell'elenco Riunioni">${ic('tasks')}→ Attività</button>`}
       </div></div>`).join('')}`
-    :`<div class="pempty">Nessuna azione. Scrivi per esempio «@Luca prepara il preventivo entro 12/12» e premi «Azione»: chi e scadenza si compilano da soli.</div>`)
-   +`<div class="addrow">${ic('plus','sm')}<input data-add="act" placeholder="Scrivi un'azione…"></div>`;
+    :`<div class="pempty">Nessuna azione. Scrivi per esempio «@Luca e @Sara preparano il preventivo entro 12/12» e premi «Azione»: responsabili e data obiettivo si compilano da soli.</div>`)
+   +`<div class="addrow">${ic('plus','sm')}<input data-add="act" placeholder="Scrivi un'azione…"></div>`+rubricaAll(m);
 }
 function panHtml(kind,m,sheet){
   const isD=kind==='dec';const n=isD?m.dec.length:m.act.length;
@@ -649,8 +677,8 @@ function verbaleHtml(m){
    <div class="vb"><h3>${esc(m.title||'Riunione')}</h3>
     <p>${fday(m.start)}, ${hm(m.start)}${m.end?'–'+hm(m.end):''} · ${esc(m.place||'')}${m.proj&&m.proj!=='Nessun progetto'?' · Progetto: '+esc(m.proj):''}</p>
     <p><b>Presenti:</b> ${m.people.filter(p=>!p.absent).map(p=>esc(p.n)).join(', ')}${m.people.some(p=>p.absent)?` · <b>Assenti:</b> ${m.people.filter(p=>p.absent).map(p=>esc(p.n)).join(', ')}`:''}</p>
-    <h4>Decisioni</h4>${m.dec.length?`<ol>${m.dec.map(d=>`<li>${esc(d.t)}</li>`).join('')}</ol>`:'<p>—</p>'}
-    <h4>Azioni</h4>${m.act.length?`<table><tr><th>Azione</th><th>Chi</th><th>Entro</th><th>Stato</th></tr>${m.act.map(a=>`<tr><td>${esc(a.t)}</td><td>${esc(a.who||'—')}</td><td>${a.due?new Date(a.due).toLocaleDateString('it-IT'):'—'}</td><td>${a.done?'fatta':'aperta'}</td></tr>`).join('')}</table>`:'<p>—</p>'}
+    <h4>Decisioni</h4>${m.dec.length?`<table><tr><th>Decisione</th><th>Responsabili</th></tr>${m.dec.map((d,i)=>`<tr><td>${i+1}. ${esc(d.t)}</td><td>${esc((d.resp||[]).join(', ')||'—')}</td></tr>`).join('')}</table>`:'<p>—</p>'}
+    <h4>Azioni</h4>${m.act.length?`<table><tr><th>Azione</th><th>Responsabili</th><th>Data obiettivo</th><th>Stato</th></tr>${m.act.map(a=>`<tr><td>${esc(a.t)}</td><td>${esc((a.resp||[]).join(', ')||'—')}</td><td>${a.due?new Date(a.due).toLocaleDateString('it-IT'):'—'}</td><td>${a.done?'fatta':'aperta'}</td></tr>`).join('')}</table>`:'<p>—</p>'}
     <h4>Appunti</h4>${lines.map(l=>l.c==='h'?`<p><b>${esc(l.t)}</b></p>`:`<p>${l.c==='li'?'• ':''}${esc(l.t)}</p>`).join('')}${m.lines.some(l=>l.c==='draw')?'<p><i>[disegno allegato]</i></p>':''}
    </div>
    <div class="row"><button class="btn ghost" data-md>${ic('copy','sm')}Copia Markdown</button><button class="btn pri" data-mail>${ic('mail','sm')}Invia ai partecipanti</button></div>
@@ -730,17 +758,18 @@ function sendTo(kind){
   const added=[];
   lines.forEach(d=>{
     const raw=(lines.length===1&&text)?text:clean(d.textContent);
-    if(kind==='D'){const it={id:nid('d'),t:raw.charAt(0).toUpperCase()+raw.slice(1),src:d.dataset.id};m.dec.push(it);added.push(it.id);}
-    else{const p=parseAction(raw,m);const it={id:nid('a'),t:p.t,who:p.who,due:p.due,done:false,task:false,src:d.dataset.id};
-      if(S.autoTask&&p.who==='Io')it.task=true;m.act.push(it);added.push(it.id);}
+    if(kind==='D'){const p=parseDecision(raw,m);const it={id:nid('d'),t:p.t,resp:p.resp,src:d.dataset.id};m.dec.push(it);added.push(it.id);}
+    else{const p=parseAction(raw,m);const it={id:nid('a'),t:p.t,resp:p.resp,due:p.due,done:false,task:false,src:d.dataset.id};
+      if(S.autoTask&&mine(it))it.task=true;m.act.push(it);added.push(it.id);}
     const prev=d.dataset.to||'';const nv=[...new Set((prev+kind).split(''))].sort().join('');d.dataset.to=nv;
   });
   readEditor();
   undo={kind,ids:added,lines:lines.map(d=>[d.dataset.id,d.dataset.to])};
   refreshSide(kind);refreshList();
   const n=added.length;const where=kind==='D'?'Decisioni':'Azioni';
-  const a=kind==='A'?m.act.find(x=>x.id===added[0]):null;
-  const extra=(n===1&&a&&(a.who||a.due))?` · ${a.who?a.who.split(' ')[0]:''}${a.who&&a.due?', ':''}${a.due?'entro '+new Date(a.due).toLocaleDateString('it-IT',{day:'numeric',month:'short'}):''}`:'';
+  const a=kind==='A'?m.act.find(x=>x.id===added[0]):null;const it1=(kind==='D'?m.dec:m.act).find(x=>x.id===added[0]);
+  const rs=n===1&&it1.resp.length?it1.resp.map(r=>r==='Io'?'Io':r.split(' ')[0]).join(', '):'';const dd=a&&a.due?'obiettivo '+new Date(a.due+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'}):'';
+  const extra=(rs||dd)?' · '+[rs,dd].filter(Boolean).join(', '):'';
   const hidden=S.phone?S.sheet!==(kind==='D'?'dec':'act'):(!S.side||!S.open[kind==='D'?'dec':'act']);
   toast(`${n>1?n+' righe copiate':'Copiata'} in ${where}${extra}${a&&a.task?' e in Attività':''}`,[['Annulla',doUndo],...(hidden?[['Mostra',()=>openPan(kind==='D'?'dec':'act')]]:[])]);
   const st=document.getElementById(kind==='D'?'stD':'stA');if(st){st.classList.remove('bump');void st.offsetWidth;st.classList.add('bump');}
@@ -845,6 +874,7 @@ app.addEventListener('input',e=>{
   const t=e.target;const m=cur();
   if(t.id==='ed'){normalize();readEditor();trackSel();return;}
   if(t.id==='q'){S.q=t.value;refreshList();return;}
+  if(t.dataset.addresp!==undefined){if(!e.inputType||e.inputType==='insertReplacementText')addResp(t);return;}
   if(t.id==='title'){m.title=t.value;document.querySelector('.crumb').textContent='Riunioni › '+(t.value||'Nuova riunione');refreshList();return;}
   if(t.id==='place'){m.place=t.value;refreshList();return;}
   if(t.dataset.edit){const row=t.closest('[data-did],[data-aid]');const arr=t.dataset.edit==='dec'?m.dec:m.act;const it=arr.find(x=>x.id===(row.dataset.did||row.dataset.aid));if(it)it.t=t.textContent;}
@@ -853,17 +883,19 @@ app.addEventListener('change',e=>{
   const t=e.target;const m=cur();
   if(t.id==='proj'){m.proj=t.value;return;}
   if(t.id==='addp'){addPerson(t.value);return;}
-  if(t.dataset.auto!==undefined){S.autoTask=t.checked;if(t.checked){let n=0;m.act.forEach(a=>{if(a.who==='Io'&&!a.task){a.task=true;n++;}});refreshSide();if(n)toast(`${n} azioni tue messe in Attività`);}return;}
+  if(t.dataset.auto!==undefined){S.autoTask=t.checked;if(t.checked){let n=0;m.act.forEach(a=>{if(mine(a)&&!a.task){a.task=true;n++;}});refreshSide();if(n)toast(`${n} azioni tue messe in Attività`);}return;}
+  if(t.dataset.addresp!==undefined){addResp(t);return;}
   const row=t.closest('[data-aid]');if(!row)return;const a=m.act.find(x=>x.id===row.dataset.aid);
-  if(t.dataset.who!==undefined){a.who=t.value;if(a.who==='Io'&&S.autoTask&&!a.task){a.task=true;toast('Messa anche in Attività › Riunioni');}refreshSide();}
   if(t.dataset.due!==undefined){a.due=t.value;refreshSide();}
 });
 app.addEventListener('keydown',e=>{
   const t=e.target;
   if(t.id==='addp'&&e.key==='Enter'){e.preventDefault();addPerson(t.value);return;}
+  if(t.dataset&&t.dataset.addresp!==undefined&&e.key==='Enter'){e.preventDefault();addResp(t);return;}
+  if(t.dataset&&t.dataset.addresp!==undefined&&e.key==='Backspace'&&!t.value){const it=itemOf(t);if(it&&it.resp.length){it.resp.pop();refreshSide();refocusResp(t);}return;}
   if(t.dataset&&t.dataset.add!==undefined&&e.key==='Enter'&&t.value.trim()){
     const m=cur();const v=t.value.trim();
-    if(t.dataset.add==='dec')m.dec.push({id:nid('d'),t:v,src:null});else{const p=parseAction(v,m);m.act.push({id:nid('a'),t:p.t,who:p.who,due:p.due,done:false,task:S.autoTask&&p.who==='Io',src:null});}
+    if(t.dataset.add==='dec'){const p=parseDecision(v,m);m.dec.push({id:nid('d'),t:p.t,resp:p.resp,src:null});}else{const p=parseAction(v,m);const it={id:nid('a'),t:p.t,resp:p.resp,due:p.due,done:false,task:false,src:null};it.task=S.autoTask&&mine(it);m.act.push(it);}
     refreshSide(t.dataset.add==='dec'?'D':'A');refreshList();document.querySelector(`#${S.phone?'sheet':'side'} [data-add="${t.dataset.add}"]`)?.focus();return;}
   if(t.dataset&&t.dataset.edit&&e.key==='Enter'){e.preventDefault();t.blur();}
 });
@@ -906,10 +938,22 @@ app.addEventListener('click',e=>{
   if(d.nextm!==undefined){nextMeeting();return;}
   if(d.delm!==undefined){S.menu=false;document.getElementById('menu')?.remove();toast('Nell’app chiederebbe conferma prima di eliminare');return;}
   const row=b.closest('[data-did],[data-aid]');
+  if(d.rmresp!==undefined&&row){const it=itemOf(b);it.resp.splice(+d.rmresp,1);refreshSide();return;}
   if(d.done!==undefined&&row){const a=m.act.find(x=>x.id===row.dataset.aid);a.done=!a.done;refreshSide();if(a.task)toast(a.done?'Spuntata anche in Attività':'Riaperta anche in Attività');return;}
-  if(d.totask!==undefined&&row){const a=m.act.find(x=>x.id===row.dataset.aid);a.task=true;refreshSide();toast(`In Attività › Riunioni${a.who&&a.who!=='Io'?' (assegnata a '+a.who.split(' ')[0]+')':''}`);return;}
+  if(d.totask!==undefined&&row){const a=m.act.find(x=>x.id===row.dataset.aid);a.task=true;refreshSide();toast(`In Attività › Riunioni${a.resp.length&&!mine(a)?' (responsabili: '+a.resp.map(r=>r.split(' ')[0]).join(', ')+')':''}`);return;}
   if(d.del&&row){if(d.del==='dec')m.dec=m.dec.filter(x=>x.id!==row.dataset.did);else m.act=m.act.filter(x=>x.id!==row.dataset.aid);refreshSide();refreshList();return;}
 });
+function itemOf(el){const m=cur();const row=el.closest('[data-did],[data-aid]');if(!row)return null;return row.dataset.did?m.dec.find(x=>x.id===row.dataset.did):m.act.find(x=>x.id===row.dataset.aid);}
+function refocusResp(t){const row=t.closest('[data-did],[data-aid]');const sel=row.dataset.did?`[data-did="${row.dataset.did}"]`:`[data-aid="${row.dataset.aid}"]`;document.querySelector(`#${S.phone?'sheet':'side'} ${sel} [data-addresp]`)?.focus();}
+function addResp(t){
+  const v=t.value.trim();if(!v)return;const m=cur();const it=itemOf(t);if(!it)return;
+  const n=findPerson(v,m)&&findPerson(v,m).toLowerCase()===v.toLowerCase()?findPerson(v,m):v;
+  if(!RUBRICA.includes(n))RUBRICA.push(n);
+  if(!it.resp.includes(n))it.resp.push(n);
+  if(it.due!==undefined&&n==='Io'&&S.autoTask&&!it.task){it.task=true;toast('Messa anche in Attività › Riunioni');}
+  else if(!m.people.some(p=>p.n===n))toast(`${n} aggiunto come responsabile (non era alla riunione)`);
+  refreshSide();refocusResp(t);
+}
 function fmt(k){
   const ed=document.getElementById('ed');ed.focus();
   if(k==='bold'||k==='italic'){document.execCommand(k);return;}
@@ -933,8 +977,8 @@ function nextMeeting(){
   readEditor();const o=cur();
   const open=o.act.filter(a=>!a.done);
   const m={id:nid('m'),title:o.title,start:new Date(),end:null,place:o.place,proj:o.proj,people:o.people.map(p=>({n:p.n})),
-    lines:[{c:'h',t:'Azioni aperte dalla volta scorsa'},...open.map(a=>({c:'li',t:`${a.t} (${a.who||'?'})`})),{c:'h',t:'Appunti'},{c:'',t:''}].map(l=>({...l,id:nid('l')})),
-    dec:[],act:open.map(a=>({...a,id:nid('a'),src:null}))};
+    lines:[{c:'h',t:'Azioni aperte dalla volta scorsa'},...open.map(a=>({c:'li',t:`${a.t} (${a.resp.join(', ')||'?'})`})),{c:'h',t:'Appunti'},{c:'',t:''}].map(l=>({...l,id:nid('l')})),
+    dec:[],act:open.map(a=>({...a,resp:[...a.resp],id:nid('a'),src:null}))};
   M.unshift(m);S.sel=m.id;S.menu=false;S.detail=true;render();toast(`Nuova riunione con ${m.people.length} partecipanti e ${open.length} azioni aperte`);
 }
 
