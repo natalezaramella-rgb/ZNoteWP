@@ -201,16 +201,23 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .strip .ib{writing-mode:horizontal-tb;transform:none;padding:0}
 .bump{animation:bump .5s}
 @keyframes bump{40%{transform:rotate(180deg) scale(1.15)}}
-.pan{display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--line)}
+.side{background:var(--surface-2);padding:0 8px 8px;gap:8px}
+.shead{display:flex;align-items:center;gap:6px;padding:8px 0 0 4px;flex:none}
+.shead span{flex:1;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.pan{display:flex;flex-direction:column;min-height:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;flex:none}
 .pan.open{flex:1}
-.pan:last-child{border-bottom:0}
-.ph{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 10px;flex:none}
+.pan.dec{border-top:3px solid var(--dec)}
+.pan.act{border-top:3px solid var(--act)}
+.ph{display:flex;align-items:center;gap:8px;padding:9px 12px 9px 10px;flex:none}
+.pan.dec .ph{background:var(--dec-soft)}
+.pan.act .ph{background:var(--act-soft)}
+.pan.open .ph{border-bottom:1px solid var(--line);margin-bottom:6px}
 .ph .tg{display:flex;align-items:center;gap:8px;flex:1;text-align:left;font-family:var(--f-display);font-weight:700;font-size:16px}
-.ph .tg .chev{transition:transform .2s;color:var(--muted)}
+.pan.dec .tg{color:var(--dec)}
+.pan.act .tg{color:var(--act)}
+.ph .tg .chev{transition:transform .2s}
 .pan:not(.open) .tg .chev{transform:rotate(-90deg)}
-.ph .num{font-family:var(--f-body);font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px}
-.pan.dec .num{background:var(--dec-soft);color:var(--dec)}
-.pan.act .num{background:var(--act-soft);color:var(--act)}
+.ph .num{font-family:var(--f-body);font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--surface);color:inherit}
 .pb{flex:1;overflow-y:auto;min-height:0;padding:0 10px 12px}
 .pan:not(.open) .pb,.pan:not(.open) .pfoot{display:none}
 .pempty{color:var(--muted);font-size:13px;padding:6px 4px 10px;line-height:1.5}
@@ -223,7 +230,6 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .dli:hover .src,.arow:hover .src{opacity:1}
 .src:hover{background:var(--surface-3);color:var(--ink)}
 /* tabellina azioni: testo sopra, chi / entro / attività sotto */
-.ahead{display:grid;grid-template-columns:26px 1fr;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;padding:2px 6px 6px;border-bottom:1px solid var(--line)}
 .arow{display:grid;grid-template-columns:26px 1fr auto;gap:2px 6px;padding:8px 6px;border-bottom:1px solid var(--line);align-items:start}
 .arow:hover{background:var(--surface-2)}
 .arow .tx{outline:none;line-height:1.4;overflow-wrap:anywhere;font-size:14px;padding-top:1px}
@@ -314,7 +320,7 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .sheet .stabs button.t{flex:1;padding:8px;border-radius:10px;font-weight:700;font-size:13.5px;color:var(--muted);background:var(--surface-2)}
 .sheet .stabs button.t.on.d{background:var(--dec-soft);color:var(--dec)}
 .sheet .stabs button.t.on.a{background:var(--act-soft);color:var(--act)}
-.sheet .pan{flex:1;border:0}
+.sheet .pan{flex:1;border:0;border-radius:0}
 .sheet .ph{display:none}
 .sheet .src{opacity:1}
 
@@ -686,8 +692,7 @@ function dueLabel(v){if(!v)return'Data obiettivo?';const d=new Date(v+'T12:00');
   return n===0?'oggi':n===1?'domani':`${GG[d.getDay()]} ${d.getDate()} ${MM[d.getMonth()]}`;}
 function actBody(m){
   const late=a=>a.due&&!a.done&&new Date(a.due+'T23:59')<today;
-  return (m.act.length?`<div class="ahead"><span></span><span>Azione · responsabili · data obiettivo</span></div>
-    ${m.act.map(a=>`<div class="arow ${a.done?'done':''}" data-aid="${a.id}">
+  return (m.act.length?`    ${m.act.map(a=>`<div class="arow ${a.done?'done':''}" data-aid="${a.id}">
       <button class="ck" data-done aria-label="Fatta">${a.done?ic('check'):''}</button>
       <div class="tx" contenteditable="true" data-edit="act">${esc(a.t)}</div>
       <span class="ops">${a.src?`<button class="src" data-goto="${a.src}" title="Vai alla riga negli appunti">${ic('ret','sm')}</button>`:''}<button class="src" data-del="act" title="Elimina">${ic('trash','sm')}</button></span>
@@ -707,7 +712,7 @@ function panHtml(kind,m,sheet){
     ${isD?'':`<div class="pfoot"><label><input type="checkbox" data-auto ${S.autoTask?'checked':''}>Metti in Attività le azioni assegnate a me</label></div>`}
   </div>`;
 }
-function sideHtml(m){return panHtml('dec',m)+panHtml('act',m);}
+function sideHtml(m){return `<div class="shead"><span>Decisioni e azioni</span><button class="ib" data-side title="Chiudi il pannello (Ctrl+.)" aria-label="Chiudi il pannello">${ic('close')}</button></div>`+panHtml('dec',m)+panHtml('act',m);}
 function sheetHtml(m){
   if(!S.sheet)return'';
   return `<div class="grab"></div><div class="stabs">
