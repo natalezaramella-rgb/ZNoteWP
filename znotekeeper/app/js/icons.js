@@ -75,6 +75,13 @@ export const ICONS = {
   'hr': '<path d="M4 12h16"/>',
   'zoomfit': '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   'hand': '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6a1.5 1.5 0 0 1 3 0v7.5c0 4-2.5 7-6.5 7-3 0-4.5-1.7-6-4.2L3 13.4a1.5 1.5 0 0 1 2.4-1.7L8 14"/>',
+  'meet': '<rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8 20.5h8M12 16.5v4M7.5 9h9M7.5 12h5"/>',
+  'flag': '<path d="M5 21V4M5 4.5h11l-2 4 2 4H5"/>',
+  'pin': '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  'users': '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5M15.5 5.5a3 3 0 0 1 0 6M17.5 14.7c1.9.6 3.1 2.2 3.5 4.8"/>',
+  'target': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9"/>',
+  'panelr': '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M14.5 4v16"/>',
+  'stopsq': '<rect x="6" y="6" width="12" height="12" rx="2"/>',
 };
 
 export function installSprite() {

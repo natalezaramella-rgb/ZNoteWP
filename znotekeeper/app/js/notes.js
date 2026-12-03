@@ -44,7 +44,7 @@ function moveSibling(it, dir, list) {
 export function trashItems() {
   const out = [];
   for (const it of S.items.values()) {
-    if (!it.deleted_at || it.purged || !it.d || !['page', 'section', 'group', 'notebook', 'task', 'list', 'project'].includes(it.kind)) continue;
+    if (!it.deleted_at || it.purged || !it.d || !['page', 'section', 'group', 'notebook', 'task', 'list', 'project', 'meeting'].includes(it.kind)) continue;
     const p = it.parent_id && store.get(it.parent_id);
     if (p && p.deleted_at) continue;
     out.push(it);
@@ -97,7 +97,7 @@ export function renderList(el) {
     const items = trashItems();
     head = `<div class="head" style="padding-top:12px"><div class="grow"><div class="crumb">Diario e attività ›</div><h2 class="big">Cestino</h2><div class="meta">Gli elementi vengono eliminati per sempre dopo 30 giorni.</div></div>
       ${items.length ? '<button class="btn ghost small needs-net" data-a="empty-trash">Svuota</button>' : ''}<button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi pagine" title="Nascondi elenco delle pagine">${ic('panel')}</button></div>`;
-    const kindName = { page: 'Pagina', section: 'Sezione', group: 'Gruppo', notebook: 'Diario', task: 'Attività', list: 'Lista', project: 'Progetto' };
+    const kindName = { page: 'Pagina', section: 'Sezione', group: 'Gruppo', notebook: 'Diario', task: 'Attività', list: 'Lista', project: 'Progetto', meeting: 'Riunione' };
     body = items.length ? items.map(it => {
       const left = Math.max(0, 30 - Math.floor((Date.now() - new Date(it.deleted_at)) / 864e5));
       return `<div class="page-row" style="cursor:default"><div class="pg"><div class="pt">${esc(title(it))}</div><div class="path">${kindName[it.kind]} · eliminata ${esc(fmtWhen(it.deleted_at))} · ancora ${left} giorni</div></div>

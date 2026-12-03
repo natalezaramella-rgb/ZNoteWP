@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.1.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -138,6 +138,17 @@ vale in Progetti, Attività e Diario ed è salvato cifrato nelle impostazioni.
 
 Dalla 1.20.0 anche i progetti e le loro note e idee hanno gli allegati (fino a 10 MB, cifrati nel browser),
 come attività e pagine del Diario; su PC si possono trascinare i file sul dettaglio.
+
+Versione 2.1.0 (Riunioni):
+- nuova sezione «Riunioni» (Alt+9): oggetto, data e ora compilate in automatico, luogo, progetto, partecipanti
+  (presenti/assenti), appunti in Markdown con disegni;
+- pannelli richiudibili Decisioni e Azioni: il cursore su una riga degli appunti (o più righe selezionate) e
+  «Decisione» / «Azione» (Alt+D / Alt+A) la COPIANO nel pannello; @nome e una data diventano responsabili e
+  data obiettivo; uno o più responsabili, anche esterni alla riunione; la riga copiata resta segnata negli appunti;
+- le azioni assegnate a «Io» vanno anche in Attività, lista «Riunioni» (si può spegnere); stato fatta/da fare condiviso;
+- «Invia report»: a ogni persona con email (facoltativa, salvata cifrata nella rubrica) un'email con in cima le sue
+  azioni, poi dettagli, decisioni, tutte le azioni e gli appunti; copia a sé; risposte all'organizzatore;
+- verbale in Markdown, «Prossima riunione» con stessi partecipanti e azioni aperte; riunioni in Cerca e nel cestino.
 
 Versione 2.0.0 («I miei secrets»):
 - ricerca in tutti i secrets per titolo, nome utente, indirizzo e dominio, note, campi non nascosti, tag (#tag),

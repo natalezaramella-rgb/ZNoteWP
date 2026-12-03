@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
 class ZNK_REST
 {
     const NS = 'znk/v1';
-    const KINDS = ['notebook', 'group', 'section', 'page', 'list', 'task', 'drawing', 'blob', 'settings', 'access', 'secret', 'vfolder', 'project', 'pnote', 'vprefs'];
+    const KINDS = ['notebook', 'group', 'section', 'page', 'list', 'task', 'drawing', 'blob', 'settings', 'access', 'secret', 'vfolder', 'project', 'pnote', 'vprefs', 'meeting'];
     const MAX_DATA = 16 * 1024 * 1024;
 
     public static function init()
@@ -101,6 +101,7 @@ class ZNK_REST
         self::r('/mail/senders/(?P<hash>[a-f0-9]{64})', 'DELETE', [$c, 'sender_delete']);
         self::r('/mail/regenerate', 'POST', [$c, 'mail_regenerate']);
         self::r('/mail/test', 'POST', [$c, 'mail_test']);
+        self::r('/meet/report', 'POST', [$c, 'meet_report']);
 
         self::r('/gtasks/token', 'POST', ['ZNK_GTasks', 'token']);
         self::r('/gtasks/revoke', 'POST', ['ZNK_GTasks', 'revoke']);
@@ -990,6 +991,83 @@ class ZNK_REST
             'attachments' => [],
         ]);
         return $ok ? ['ok' => true] : self::err('znk_seal', 'Impossibile cifrare la nota di prova.', 500);
+    }
+
+    // ===================== Riunioni: report via email =====================
+
+    /**
+     * Manda il report di una riunione: un'email per persona (testo preparato nel browser, che ha i dati decifrati)
+     * e, se chiesto, una copia all'utente. Il sito non conserva nulla: il contenuto passa in chiaro solo per l'invio.
+     */
+    public static function meet_report($req, $ctx)
+    {
+        $p = self::json($req);
+        $uid = (int) $ctx['user']->user_id;
+        $subject = trim(preg_replace('/[\r\n\t]+/', ' ', self::str($p, 'subject', 1000)));
+        $subject = function_exists('mb_substr') ? mb_substr($subject, 0, 250) : substr($subject, 0, 250);
+        $msgs = isset($p['msgs']) && is_array($p['msgs']) ? array_values($p['msgs']) : [];
+        $copy = self::str($p, 'copy', 200000);
+        if ($subject === '') {
+            return self::err('znk_bad', 'Manca l\'oggetto dell\'email.');
+        }
+        if (count($msgs) > 40) {
+            return self::err('znk_bad', 'Troppi destinatari: al massimo 40 per volta.');
+        }
+        $list = [];
+        foreach ($msgs as $m) {
+            if (!is_array($m)) {
+                return self::err('znk_bad', 'Destinatario non valido.');
+            }
+            $to = trim(self::str($m, 'to', 190));
+            $html = self::str($m, 'html', 200000);
+            if (!is_email($to) || trim($html) === '') {
+                return self::err('znk_bad_email', 'Un indirizzo email non è valido: controllalo nell\'elenco dei destinatari.');
+            }
+            $list[] = ['to' => $to, 'html' => $html];
+        }
+        $wp = get_userdata($uid);
+        $mine = $wp && is_email($wp->user_email) ? $wp->user_email : '';
+        $total = count($list) + ($copy !== '' && $mine !== '' ? 1 : 0);
+        if ($total === 0) {
+            return self::err('znk_bad', 'Nessun destinatario con un indirizzo email.');
+        }
+        // Limite orario per non trasformare il sito in un invio massivo di email.
+        $rk = 'znk_meet_rate_' . $uid;
+        $n = (int) get_transient($rk);
+        if ($n + $total > 60) {
+            return self::err('znk_wait', 'Hai inviato troppi report nell\'ultima ora. Riprova più tardi.', 429);
+        }
+        $headers = ['Content-Type: text/html; charset=UTF-8'];
+        $name = $wp ? str_replace(['"', "\r", "\n"], '', $wp->display_name) : '';
+        if ($mine !== '') {
+            $headers[] = 'Reply-To: ' . ($name !== '' ? '"' . $name . '" ' : '') . '<' . $mine . '>';
+        }
+        $name_filter = function ($v) use ($name) {
+            return $name !== '' ? $name . ' (ZNoteKeeper)' : $v;
+        };
+        add_filter('wp_mail_from_name', $name_filter, 999);
+        $wrap = function ($html) {
+            return '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;background:#ffffff">' . wp_kses_post($html) . '</body></html>';
+        };
+        $sent = 0;
+        $failed = [];
+        foreach ($list as $m) {
+            if (wp_mail($m['to'], $subject, $wrap($m['html']), $headers)) {
+                $sent++;
+            } else {
+                $failed[] = $m['to'];
+            }
+        }
+        $copied = false;
+        if ($copy !== '' && $mine !== '') {
+            $copied = (bool) wp_mail($mine, '[Copia] ' . $subject, $wrap($copy), $headers);
+        }
+        remove_filter('wp_mail_from_name', $name_filter, 999);
+        set_transient($rk, $n + $sent + ($copied ? 1 : 0), HOUR_IN_SECONDS);
+        if ($sent === 0 && !$copied) {
+            return self::err('znk_mail_fail', 'Il sito non è riuscito a spedire le email. Controlla la configurazione email di WordPress.', 502);
+        }
+        return ['sent' => $sent, 'copy' => $copied, 'failed' => $failed];
     }
 
     // ===================== Promemoria =====================

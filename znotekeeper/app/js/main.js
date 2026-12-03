@@ -12,6 +12,7 @@ import * as ntree from './ntree.js';
 import { migrate as migrateTree } from './struct.js';
 import * as tasks from './tasks.js';
 import * as projects from './projects.js';
+import * as meet from './meet.js';
 import * as search from './search.js';
 import * as settings from './settings.js';
 import * as access from './access.js';
@@ -58,6 +59,7 @@ function shell() {
       <button data-nav="tasks"><span class="pill">${ic('tasks')}</span>Attività</button>
       <button data-nav="notes"><span class="pill">${ic('book')}</span>Diario</button>
       <button data-nav="projects"><span class="pill">${ic('proj')}</span>Progetti</button>
+      <button data-nav="meetings"><span class="pill">${ic('meet')}</span>Riunioni</button>
       <button data-nav="vault" class="navx"><span class="pill">${ic('key')}</span><span class="nl">I miei secrets</span><span class="ns">Secrets</span></button>
       <button data-nav="secrets" class="navx"><span class="pill">${ic('shield')}</span><span class="nl">Foglio segreto</span><span class="ns">Foglio</span></button>
       <button data-nav="access" class="navx"><span class="pill">${ic('mail')}</span><span class="nl">Secrets clienti</span><span class="ns">Clienti</span></button>
@@ -75,7 +77,7 @@ function shell() {
     if (b.dataset.nav === 'theme') return settings.toggleTheme();
     if (b.dataset.nav === 'more') return moreMenu();
     const same = app.R.view === b.dataset.nav;
-    go({ view: b.dataset.nav, page: same ? null : app.R.page, task: same ? null : app.R.task, acc: same ? null : app.R.acc, vent: same ? null : app.R.vent, proj: same ? null : app.R.proj, sver: null }, { replace: true });
+    go({ view: b.dataset.nav, page: same ? null : app.R.page, task: same ? null : app.R.task, acc: same ? null : app.R.acc, vent: same ? null : app.R.vent, proj: same ? null : app.R.proj, meet: same ? null : app.R.meet, sver: null }, { replace: true });
   });
 }
 
@@ -94,7 +96,7 @@ async function moreMenu() {
   if (!a) return;
   if (a === 'lock') { app.lock(); return; }
   if (a === 'theme') { settings.toggleTheme(); return; }
-  go({ view: a, page: null, task: null, acc: null, vent: null, sver: null, proj: null }, { replace: true });
+  go({ view: a, page: null, task: null, acc: null, vent: null, sver: null, proj: null, meet: null }, { replace: true });
 }
 
 function message(title, html) {
@@ -225,7 +227,7 @@ document.addEventListener('visibilitychange', () => {
     hiddenAt = Date.now();
     notes.flush();
     tasks.flush();
-    projects.flush();
+    projects.flush(); meet.flush();
     if (m === 0 && !S.remembered) setTimeout(() => { if (document.hidden) app.lock(false, { auto: true }); }, 1500);
     if (S.zk && zlock.minutes() === 0) setTimeout(() => { if (document.hidden && !secrets.dirty() && !vault.dirty()) app.zrelock(); }, 1500);
   } else if (hiddenAt && m > 0 && !S.remembered && Date.now() - hiddenAt > m * 60000) app.lock(false, { auto: true });
@@ -258,7 +260,7 @@ app.lock = async (expired = false, { auto = false } = {}) => {
   if (!expired && !auto && secrets.dirty() && !await confirmDialog('Segreti non salvati', 'Nel «Foglio segreto» ci sono modifiche non salvate: bloccando le perdi.', { ok: 'Blocca comunque', danger: true })) return;
   // «Blocca» scelto a mano su un dispositivo ricordato: lo dimentica, altrimenti si riaprirebbe da solo.
   if (!expired && S.remembered) { await forgetRemember(); toast('Questo dispositivo non è più ricordato: al prossimo accesso servirà la password.'); }
-  notes.flush(); tasks.flush(); projects.flush();
+  notes.flush(); tasks.flush(); projects.flush(); meet.flush();
   secrets.forget();
   vault.forget();
   closeOverlay();
@@ -287,6 +289,8 @@ function buildScreens() {
     <section class="screen" id="pList" data-pane="plist"></section>
     <section class="screen" id="pBoard" data-pane="pboard"></section>
     <section class="screen" id="pDetail" data-pane="pdetail"></section>
+    <section class="screen" id="mList" data-pane="mlist"></section>
+    <section class="screen" id="mDetail" data-pane="mdetail"></section>
     <section class="screen" id="aList" data-pane="alist"></section>
     <section class="screen" id="aDetail" data-pane="adetail"></section>
     <section class="screen" id="vTree" data-pane="vtree"></section>
@@ -325,6 +329,7 @@ const RAIL = {
   notes: { tree: ['book', 'Mostra il diario'], list: ['page', 'Mostra l\'elenco'] },
   tasks: { list: ['list', 'Mostra elenchi e tag'] },
   projects: { list: ['proj', 'Mostra l\'elenco dei progetti'] },
+  meetings: { list: ['meet', 'Mostra l\'elenco delle riunioni'] },
   vault: { tree: ['folder', 'Mostra cartelle'], list: ['key', 'Mostra elenco dei secrets'] },
   access: { list: ['mail', 'Mostra elenco dei clienti'] },
 };
@@ -366,6 +371,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); e.stopPropagation();
   if (f.dataset.fold) setFold(f.dataset.fold, true); else setFold(f.dataset.unfold, false);
 }, true);
+document.addEventListener('click', e => { if (e.target.closest('#sEmpty [data-a=mnew]')) meet.newMeeting(); });
 
 let lastRendered = {};
 export function render() {
@@ -392,6 +398,7 @@ export function render() {
   const fold = desk ? getFold() : {};
   if (!desk || !RAIL[R.view]) foldRail(null, []);
   if (R.view !== 'projects') projects.renderDetail(null);
+  if (R.view !== 'meetings' || zLocked) meet.renderDetail(null);
   const unfoldBtn = fold.list ? '<br><br><button class="btn ghost small" data-unfold="list">Mostra l\'elenco</button>' : '';
   if (zLocked) {
     notes.renderPage(null); tasks.renderDetail(null);
@@ -448,6 +455,19 @@ export function render() {
     } else {
       setPane(panes.plist, 'has-nav pane-pside'); projects.renderSide(panes.plist); projects.renderDetail(null);
     }
+  } else if (R.view === 'meetings') {
+    // Elenco delle riunioni a sinistra (richiudibile), la riunione aperta occupa il resto.
+    notes.renderPage(null); tasks.renderDetail(null);
+    const mid = R.meet && store.alive(store.get(R.meet)) ? R.meet : null;
+    if (desk) {
+      const x = columns('meetings', fold, [{ k: 'list', el: panes.mlist, cls: 'pane-list pane-mside', w: 320, render: meet.renderSide }]);
+      if (mid) { mainPane(panes.mdetail, x); panes.mdetail.classList.add('pane-mdetail'); meet.renderDetail(panes.mdetail, mid); }
+      else { mainPane(panes.empty, x); emptyMsg('Nessuna riunione aperta', 'Scegli una riunione dall\'elenco o aprine una nuova: data e ora si compilano da sole.', unfoldBtn + '<br><br><button class="btn primary small needs-net" data-a="mnew">Nuova riunione</button>'); meet.renderDetail(null); }
+    } else if (mid) {
+      setPane(panes.mdetail, 'full pane-mdetail'); meet.renderDetail(panes.mdetail, mid); showNav = false;
+    } else {
+      setPane(panes.mlist, 'has-nav pane-mside'); meet.renderSide(panes.mlist); meet.renderDetail(null);
+    }
   } else if (R.view === 'vault') {
     notes.renderPage(null); tasks.renderDetail(null);
     const ve = R.vent;
@@ -500,11 +520,11 @@ function emptyMsg(t, s, extra = '') { $('.empty', panes.empty).innerHTML = `<b>$
 
 /** Cambia schermata. Su telefono le schermate di dettaglio entrano nella cronologia (tasto indietro). */
 function go(patch, { replace = false } = {}) {
-  notes.flush(); tasks.flush(); access.flush(); projects.flush();
+  notes.flush(); tasks.flush(); access.flush(); projects.flush(); meet.flush();
   const prev = { ...app.R };
   Object.assign(app.R, patch);
   const R = app.R;
-  const deeper = (R.page && R.page !== prev.page) || (R.task && R.task !== prev.task) || (R.proj && R.proj !== prev.proj) || (R.acc && R.acc !== prev.acc) || (R.vent && R.vent !== prev.vent) || (R.sver && R.sver !== prev.sver);
+  const deeper = (R.page && R.page !== prev.page) || (R.task && R.task !== prev.task) || (R.proj && R.proj !== prev.proj) || (R.meet && R.meet !== prev.meet) || (R.acc && R.acc !== prev.acc) || (R.vent && R.vent !== prev.vent) || (R.sver && R.sver !== prev.sver);
   if (!mq.matches && deeper && !replace) history.pushState({ znk: { ...R } }, '');
   else history.replaceState({ znk: { ...R } }, '');
   const st = store.settings();
@@ -537,9 +557,9 @@ app.render = render;
 window.addEventListener('popstate', e => {
   if (isOverlayOpen()) { closeOverlay(); history.pushState({ znk: { ...app.R } }, ''); return; }
   const st = e.state && e.state.znk;
-  notes.flush(); tasks.flush(); access.flush(); projects.flush();
+  notes.flush(); tasks.flush(); access.flush(); projects.flush(); meet.flush();
   if (st) Object.assign(app.R, st);
-  else Object.assign(app.R, { page: null, task: null, acc: null, vent: null, sver: null, proj: null });
+  else Object.assign(app.R, { page: null, task: null, acc: null, vent: null, sver: null, proj: null, meet: null });
   render();
 });
 mq.addEventListener('change', () => render());
@@ -563,10 +583,10 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !mod) {
     if (k === 'n') { e.preventDefault(); notes.newPage(); return; }
     if (k === 't') { e.preventDefault(); tasks.quickAdd(); return; }
-    if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) { e.preventDefault(); go({ view: ['tasks', 'notes', 'vault', 'secrets', 'access', 'search', 'settings', 'projects'][+k - 1] }); return; }
+    if (['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(k)) { e.preventDefault(); go({ view: ['tasks', 'notes', 'vault', 'secrets', 'access', 'search', 'settings', 'projects', 'meetings'][+k - 1] }); return; }
   }
   if (k === 'escape' && !isOverlayOpen() && !typing) {
-    if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.proj && app.R.view === 'projects') go({ proj: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });
+    if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.proj && app.R.view === 'projects') go({ proj: null }); else if (app.R.meet && app.R.view === 'meetings') go({ meet: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });
   }
 });
 
