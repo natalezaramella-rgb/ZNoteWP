@@ -1,4 +1,5 @@
 // Avvio dell'app ZNoteKeeper: collegamento del dispositivo, sblocco, layout telefono/PC, navigazione.
+import { initTagSuggest } from './tagsugg.js';
 import { CFG, api, setToken, setSession, onAuthError, isOffline } from './api.js';
 import { kv } from './db.js';
 import { installSprite, ic } from './icons.js';
@@ -59,6 +60,7 @@ function navArrows() {
   u.hidden = !on || n.scrollTop < 4;
   d.hidden = !on || n.scrollTop + n.clientHeight > n.scrollHeight - 4;
 }
+initTagSuggest();
 // Un chip o link con data-tagall porta alla vista del tag: tutto ciò che lo usa, in ogni funzione.
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-tagall]');
