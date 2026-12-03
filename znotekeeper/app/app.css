@@ -991,3 +991,6 @@ button.chip.tag:hover{filter:brightness(.96)}
 .app.desk .navscr.up .i{transform:rotate(180deg)}
 .app.desk .navscr.down{bottom:0;box-shadow:0 -6px 8px -6px rgba(0,0,0,.25)}
 body.offline .app.desk .navscr.up{top:22px}
+/* 2.3.0: vista del tag in tutte le funzioni */
+.chip.tag.big{font-size:inherit;padding:2px 12px;border-radius:999px}
+.tactive .linkbtn,.pactive .linkbtn{font-size:12.5px}

@@ -12,7 +12,7 @@ import { drawingToBlobURL } from './draw.js';
 import { uuid } from './crypto.js';
 import { attsHTML, attClick, bindDropZone } from './attach.js';
 import { tc, pickTagColor, manageTagColors } from './tagcolor.js';
-import { tagCounts as projTagCounts } from './projects.js';
+import { allTagCounts } from './tags.js';
 
 const title = it => (it && it.d && it.d.title) || 'Senza titolo';
 const REPEAT = { none: 'Non si ripete', day: 'Ogni giorno', week: 'Ogni settimana', month: 'Ogni mese', year: 'Ogni anno' };
@@ -159,7 +159,7 @@ async function sideAction(b) {
     case 'cal': setView('cal'); return true;
     case 'f-star': setFilter({ star: !F.star }); return true;
     case 'new-list': newList(); return true;
-    case 'tagcolors': { const m = new Map(taskTagCounts({ all: true })); for (const [t, n] of projTagCounts()) m.set(t, (m.get(t) || 0) + n); manageTagColors([...m]); return true; }
+    case 'tagcolors': manageTagColors(allTagCounts()); return true;
     case 'tag': setFilter({ tag: F.tag === b.dataset.tag ? null : b.dataset.tag }); return true;
   }
   return false;
@@ -289,7 +289,7 @@ export function renderBoard(el) {
   if (document.activeElement !== fi && fi.value !== F.q) fi.value = F.q;
   const n = f ? lanes.reduce((s, l) => s + laneData(l).top.length, 0) : 0;
   $('.tactive', el).innerHTML = (F.star ? `<button class="chip on" data-a="f-star">${ic('star')}Speciali ${ic('close')}</button>` : '')
-    + (F.tag ? `<button class="chip tag on" data-a="tag" data-tag="${esc(F.tag)}"${tc(F.tag)}>#${esc(F.tag)} ${ic('close')}</button>` : '')
+    + (F.tag ? `<button class="chip tag on" data-a="tag" data-tag="${esc(F.tag)}"${tc(F.tag)}>#${esc(F.tag)} ${ic('close')}</button><button class="linkbtn" data-tagall="${esc(F.tag)}" title="Pagine, attività, progetti e riunioni con #${esc(F.tag)}">Vedi ovunque</button>` : '')
     + (f ? `<span class="muted">${n} da fare in ${lanes.length} ${lanes.length === 1 ? 'elenco' : 'elenchi'}</span><button class="linkbtn" data-a="all">Togli filtro</button>` : '');
   $('.lanechips', el).innerHTML = lanes.map(l => `<button class="tab" data-a="lane-jump" data-id="${l.id}">${esc(title(l))}</button>`).join('')
     + `<button class="tab needs-net" data-a="new-list" aria-label="Nuovo elenco">${ic('plus', 'sm')}Elenco</button>`;
@@ -878,7 +878,7 @@ export function renderDetail(el, id) {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); }
     if (e.key === 'Backspace' && !tagIn.value && store.canWrite()) { const tg = store.get(id).d.tags || []; if (tg.length) store.update(id, d => { d.tags = tg.slice(0, -1); }); }
   });
-  tagIn.addEventListener('change', () => { if (tagIn.value && taskTagCounts({ all: true }).some(([x]) => x === normTag(tagIn.value))) addTag(); });
+  tagIn.addEventListener('change', () => { if (tagIn.value && allTagCounts().some(([x]) => x === normTag(tagIn.value))) addTag(); });
   tagIn.addEventListener('blur', addTag);
   $('#dNewSub', el).addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
@@ -929,7 +929,7 @@ function updateDetail(t) {
   const fromText = taskTagsOf({ title: d.title, notes: d.notes }).filter(x => !own.includes(x));
   $('#dTagChips', el).innerHTML = own.map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Tocca per il colore"${tc(x)}>#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('')
     + fromText.map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Dal testo dell'attività · tocca per il colore"${tc(x)}>#${esc(x)}</span>`).join('');
-  $('#dTagList', el).innerHTML = taskTagCounts({ all: true }).filter(([x]) => !own.includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
+  $('#dTagList', el).innerHTML = allTagCounts().filter(([x]) => !own.includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
   // Sotto-attività: riordinabili, con scadenza propria, promuovibili (punto 33).
   $('#dSubsRow', el).hidden = sub;
   if (!sub) {

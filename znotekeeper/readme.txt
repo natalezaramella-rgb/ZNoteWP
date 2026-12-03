@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 2.3.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -138,6 +138,8 @@ vale in Progetti, Attività e Diario ed è salvato cifrato nelle impostazioni.
 
 Dalla 1.20.0 anche i progetti e le loro note e idee hanno gli allegati (fino a 10 MB, cifrati nel browser),
 come attività e pagine del Diario; su PC si possono trascinare i file sul dettaglio.
+
+Versione 2.3.0: tag comuni a tutte le funzioni. Gli #hashtag valgono anche in Riunioni (oggetto, appunti, decisioni, azioni) e nei Progetti (descrizione, note e idee); la ricerca con #tag trova pagine, attività, progetti e riunioni; la vista di un tag mostra tutto ciò che lo usa; suggerimenti e colori dei tag condivisi.
 
 Versione 2.2.0 (Riunioni): rubrica delle persone con nome, email e azienda; nel campo partecipanti i suggerimenti dalla rubrica mentre scrivi (nome, azienda o email), «+» e «Nuova persona» aprono un piccolo form; tocco su un partecipante per modificarlo, segnarlo assente o toglierlo; pulsante rubrica nell'elenco delle riunioni.
 

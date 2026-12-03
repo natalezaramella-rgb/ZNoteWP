@@ -9,7 +9,9 @@ import { S } from './store.js';
 import { app } from './ctx.js';
 import { api } from './api.js';
 import { Editor, toolbarHTML } from './editor.js';
-import { mdText } from './md.js';
+import { mdText, tagsIn } from './md.js';
+import { meetTagsOf } from './tags.js';
+import { tc } from './tagcolor.js';
 import { drawFor, openRef } from './notes.js';
 import { plainDue, toggle as toggleTask } from './tasks.js';
 
@@ -154,7 +156,7 @@ function taskNotes(m, a) {
 function makeTask(m, a) {
   if (taskOf(a)) return a.task;
   const due = a.due ? { date: a.due } : null;
-  a.task = store.create('task', meetList(), { title: a.t, notes: taskNotes(m, a), star: false, due, repeat: { every: 'none' }, tags: [], meet: m.id }, { first: true, plain: plainDue(due) });
+  a.task = store.create('task', meetList(), { title: a.t, notes: taskNotes(m, a), star: false, due, repeat: { every: 'none' }, tags: tagsIn(m.d.title), meet: m.id }, { first: true, plain: plainDue(due) });
   return a.task;
 }
 function syncTask(m, a) {
@@ -170,6 +172,7 @@ function syncTask(m, a) {
 const UI = (() => { try { return { side: true, dec: true, act: true, ...JSON.parse(localStorage.getItem('znk-meet') || '{}') }; } catch (e) { return { side: true, dec: true, act: true }; } })();
 const saveUI = () => { try { localStorage.setItem('znk-meet', JSON.stringify({ side: UI.side, dec: UI.dec, act: UI.act })); } catch (e) { /* */ } };
 let Q = '';
+let QT = null;         // tag scelto per filtrare l'elenco
 
 // ---------- elenco ----------
 function rowHTML(m) {
@@ -182,6 +185,7 @@ function rowHTML(m) {
     <span class="mw">${esc(relDay(s))} ${hm(s)}${m.d.place ? ' · ' + esc(m.d.place) : ''}</span>
     <span class="mm"><span class="mavs">${ppl.map(p => `<span class="mav" style="background:${colorOf(p.n)}" title="${esc(p.n)}">${esc(ini(p.n))}</span>`).join('')}</span><span class="grow"></span>
       ${nd ? `<span class="mcnt d">${nd} D</span>` : ''}${na ? `<span class="mcnt a">${na} A</span>` : ''}</span>
+    ${meetTagsOf(m.d).length ? `<span class="mtg">${meetTagsOf(m.d).slice(0, 4).map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
   </button>`;
 }
 export function renderSide(el) {
@@ -195,7 +199,8 @@ export function renderSide(el) {
         <button class="ib" data-a="lock" data-only="phone" aria-label="Blocca">${ic('lock')}</button>
         <button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi l'elenco" title="Nascondi l'elenco (Ctrl+\\)">${ic('panel')}</button>
       </div>
-      <label class="searchbox mfind">${ic('search', 'sm')}<input id="mFind" type="search" placeholder="Cerca in oggetto, persone, appunti" aria-label="Cerca nelle riunioni" autocomplete="off"></label>
+      <label class="searchbox mfind">${ic('search', 'sm')}<input id="mFind" type="search" placeholder="Cerca in oggetto, persone, appunti, #tag" aria-label="Cerca nelle riunioni" autocomplete="off"></label>
+      <div class="mtagbar" hidden></div>
       <div class="scroll mlist"></div>
       <button class="fab needs-net" data-a="new" data-only="phone">${ic('plus')}Nuova riunione</button>`;
     el.addEventListener('click', e => {
@@ -205,25 +210,33 @@ export function renderSide(el) {
       else if (b.dataset.a === 'new') newMeeting();
       else if (b.dataset.a === 'lock') app.lock();
       else if (b.dataset.a === 'book') openBook();
+      else if (b.dataset.a === 'mtag') { QT = QT === b.dataset.tag ? null : b.dataset.tag; renderSide(el); }
     });
     const fi = $('#mFind', el);
     fi.addEventListener('input', debounce(() => { Q = fi.value; renderSide(el); }, 150));
   }
   const terms = norm(Q).split(/\s+/).filter(Boolean);
   const all = meetings();
-  const vis = terms.length ? all.filter(m => { const h = hay(m); return terms.every(t => h.includes(t)); }) : all;
+  const tcount = new Map();
+  for (const m of all) for (const t of meetTagsOf(m.d)) tcount.set(t, (tcount.get(t) || 0) + 1);
+  if (QT && !tcount.has(QT)) QT = null;
+  const tb = $('.mtagbar', el);
+  tb.hidden = !tcount.size;
+  tb.innerHTML = [...tcount].sort((a, b) => a[0].localeCompare(b[0], 'it')).map(([t, n]) => `<button class="chip tag ${t === QT ? 'on' : ''}" data-a="mtag" data-tag="${esc(t)}" aria-pressed="${t === QT}"${tc(t)}>#${esc(t)} <span class="n">${n}</span></button>`).join('')
+    + (QT ? `<button class="linkbtn" data-tagall="${esc(QT)}" title="Pagine, attività, progetti e riunioni con #${esc(QT)}">#${esc(QT)} ovunque</button>` : '');
+  const vis = all.filter(m => (!QT || meetTagsOf(m.d).includes(QT)) && (!terms.length || (() => { const h = hay(m); return terms.every(t => t.startsWith('#') && t.length > 1 ? meetTagsOf(m.d).some(x => norm(x).startsWith(t.slice(1))) : h.includes(t)); })()));
   const groupOf = m => { const n = Math.round((new Date(new Date().toDateString()) - new Date(startOf(m).toDateString())) / 864e5); return n <= 0 ? (n < 0 ? 'In programma' : 'Oggi') : n < 7 ? 'Ultimi 7 giorni' : 'Prima'; };
   let last = '', h = '';
   for (const m of vis) { const g = groupOf(m); if (g !== last) { h += `<div class="mgrp">${g}</div>`; last = g; } h += rowHTML(m); }
   const box = $('.mlist', el);
   const sc = box.scrollTop;
   box.innerHTML = !all.length ? `<div class="empty"><b>Nessuna riunione</b>Con «Nuova» si apre una riunione con data e ora di adesso: scrivi l'oggetto e prendi appunti.<br><br><button class="btn primary needs-net" data-a="new">${ic('plus', 'sm')}Nuova riunione</button></div>`
-    : !vis.length ? '<div class="empty"><b>Nessuna riunione trovata</b>Prova con un\'altra parola.</div>' : h;
+    : !vis.length ? '<div class="empty"><b>Nessuna riunione trovata</b>Prova con un\'altra parola o un altro tag.</div>' : h;
   box.scrollTop = sc;
 }
 function hay(m) {
   const d = m.d;
-  return norm([d.title, d.place, ...(d.people || []).map(p => p.n), mdText(d.md || ''), ...(d.dec || []).map(x => x.t + ' ' + (x.resp || []).join(' ')), ...(d.act || []).map(x => x.t + ' ' + (x.resp || []).join(' '))].join(' '));
+  return norm([d.title, d.place, ...meetTagsOf(d).map(t => '#' + t), ...(d.people || []).map(p => p.n), mdText(d.md || ''), ...(d.dec || []).map(x => x.t + ' ' + (x.resp || []).join(' ')), ...(d.act || []).map(x => x.t + ' ' + (x.resp || []).join(' '))].join(' '));
 }
 export function searchResults(terms) { return meetings().filter(m => { const h = hay(m); return terms.every(t => h.includes(t)); }); }
 
@@ -343,7 +356,7 @@ function update(m) {
   if (ed) ed.setReadonly(ro());
   // Intestazione: si ridisegna solo se cambia e non ci stai scrivendo.
   const meta = $('#mMeta', el);
-  const msig = JSON.stringify([d.start, d.end, d.place, d.proj, d.people, contacts(), ro(), Math.floor(Date.now() / 60000)]);
+  const msig = JSON.stringify([d.start, d.end, d.place, d.proj, d.people, contacts(), meetTagsOf(d), store.settings().tagColors, ro(), Math.floor(Date.now() / 60000)]);
   const ae = document.activeElement, busy = ae && meta.contains(ae) && (ae.id === 'mPlace' || ae.id === 'mProj' || (ae.id === 'mAddP' && ae.value));
   if (msig !== M.metaSig && !busy) { const refocus = ae && ae.id === 'mAddP'; meta.innerHTML = metaHTML(m); M.metaSig = msig; if (refocus) { const i = $('#mAddP', meta); if (i) i.focus(); } }
   $('#mSum', el).innerHTML = `${ic('cal', 'sm')}<span>${esc(relDay(startOf(m)))} ${hm(startOf(m))} · ${esc(d.place || 'luogo?')} · ${(d.people || []).filter(p => !p.absent).length} presenti</span>${ic('chev', 'sm')}`;
@@ -370,7 +383,8 @@ function metaHTML(m) {
     <div class="mpeople"><span class="lab">${ic('users', 'sm')}Partecipanti</span>
       ${(d.people || []).map((p, i) => { const em = p.n === ME ? 'tu' : mailOf(p.n); return `<span class="mpc ${p.absent ? 'absent' : ''}"><button class="mpn needs-net" data-a="absent" data-i="${i}" title="${esc(p.n === ME ? 'Tu' : [azOf(p.n), em || 'senza email'].filter(Boolean).join(' · '))}${p.n === ME ? '' : ' · tocca per i dettagli'}"><span class="mav" style="background:${colorOf(p.n)}">${esc(ini(p.n))}</span><span class="nm">${esc(p.n)}</span>${p.absent ? '<small>assente</small>' : ''}${p.n !== ME ? `<span class="mdot ${em ? '' : 'no'}"></span>` : ''}</button>${p.n !== ME ? `<button class="rx needs-net" data-a="rmp" data-i="${i}" aria-label="Togli ${esc(p.n)}">×</button>` : ''}</span>`; }).join('')}
       <span class="maddp needs-net"><button class="plusb" data-a="pnew" title="Nuova persona: nome, email, azienda" aria-label="Nuova persona" ${off}>${ic('plus', 'sm')}</button><input id="mAddP" placeholder="Aggiungi…" autocomplete="off" enterkeyhint="done" aria-label="Aggiungi partecipante: scrivi nome, azienda o email" ${off}></span>
-    </div>`;
+    </div>
+    ${meetTagsOf(d).length ? `<div class="mtags"><span class="lab">${ic('tag', 'sm')}Tag</span>${meetTagsOf(d).map(t => `<button class="chip tag" data-tagall="${esc(t)}" title="Vedi tutto ciò che ha #${esc(t)}: pagine, attività, progetti e riunioni"${tc(t)}>#${esc(t)}</button>`).join('')}</div>` : ''}`;
 }
 
 // ---------- pannelli Decisioni e Azioni ----------

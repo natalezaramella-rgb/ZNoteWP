@@ -59,6 +59,13 @@ function navArrows() {
   u.hidden = !on || n.scrollTop < 4;
   d.hidden = !on || n.scrollTop + n.clientHeight > n.scrollHeight - 4;
 }
+// Un chip o link con data-tagall porta alla vista del tag: tutto ciò che lo usa, in ogni funzione.
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-tagall]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  app.go({ view: 'notes', section: 'tag:' + b.dataset.tagall, page: null, node: null, from: null });
+}, true);
 function shell() {
   root.innerHTML = `
     <div id="screens"></div>
