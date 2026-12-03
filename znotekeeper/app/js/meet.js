@@ -33,18 +33,47 @@ const okMail = v => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(String(v || '').t
 const ro = () => S.offline || app.readonly;
 
 const contacts = () => { const c = store.settings().contacts; return c && typeof c === 'object' ? c : {}; };
-export const mailOf = n => n === ME ? '' : (contacts()[n] || '');
-function setMail(n, v) {
+const entry = n => { const v = contacts()[n]; return typeof v === 'string' ? { email: v, az: '' } : (v && typeof v === 'object' ? { email: v.email || '', az: v.az || '' } : { email: '', az: '' }); };
+export const mailOf = n => n === ME ? '' : entry(n).email;
+const azOf = n => n === ME ? '' : entry(n).az;
+const companies = () => [...new Set(Object.keys(contacts()).map(n => entry(n).az).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+const hidden = () => new Set(store.settings().contactsDel || []);
+function setMail(n, v) { setPerson(n, n, v, azOf(n)); }
+/** Salva una persona in rubrica (anche rinominandola: aggiorna partecipanti e responsabili in tutte le riunioni). */
+function setPerson(old, n, email, az) {
+  if (!store.canWrite()) return n;
+  n = String(n || '').trim(); if (!n) return old;
+  store.update('settings', d => {
+    const c = { ...(d.contacts || {}) };
+    if (old && old !== n) delete c[old];
+    c[n] = { email: String(email || '').trim(), az: String(az || '').trim() };
+    d.contacts = c;
+    if (d.contactsDel) d.contactsDel = d.contactsDel.filter(x => x !== n);
+  });
+  if (old && old !== n) {
+    for (const m of meetings()) {
+      const d = m.d;
+      const hit = (d.people || []).some(p => p.n === old) || [...(d.dec || []), ...(d.act || [])].some(x => (x.resp || []).includes(old));
+      if (hit) store.update(m.id, dd => {
+        (dd.people || []).forEach(p => { if (p.n === old) p.n = n; });
+        [...(dd.dec || []), ...(dd.act || [])].forEach(x => { x.resp = (x.resp || []).map(r => r === old ? n : r); });
+      });
+    }
+  }
+  return n;
+}
+function delPerson(n) {
   if (!store.canWrite()) return;
-  store.update('settings', d => { d.contacts = { ...(d.contacts || {}), [n]: String(v || '').trim() }; });
+  store.update('settings', d => { const c = { ...(d.contacts || {}) }; delete c[n]; d.contacts = c; d.contactsDel = [...new Set([...(d.contactsDel || []), n])]; });
 }
 const autoTask = () => store.settings().meetAutoTask !== false;
 /** Tutte le persone conosciute: rubrica, partecipanti e responsabili di tutte le riunioni. */
 function rubrica() {
   const s = new Set(Object.keys(contacts()));
+  const del = hidden();
   for (const m of meetings()) {
-    (m.d.people || []).forEach(p => s.add(p.n));
-    for (const x of [...(m.d.dec || []), ...(m.d.act || [])]) (x.resp || []).forEach(r => s.add(r));
+    (m.d.people || []).forEach(p => { if (!del.has(p.n)) s.add(p.n); });
+    for (const x of [...(m.d.dec || []), ...(m.d.act || [])]) (x.resp || []).forEach(r => { if (!del.has(r)) s.add(r); });
   }
   s.delete(ME);
   return [...s].sort((a, b) => a.localeCompare(b, 'it'));
@@ -161,6 +190,7 @@ export function renderSide(el) {
     el.innerHTML = `
       <div class="topbar">
         <div class="grow" style="padding-left:10px"><div class="apptitle">Riunioni</div></div>
+        <button class="ib" data-a="book" aria-label="Persone in rubrica" title="Persone in rubrica (nome, email, azienda)">${ic('users')}</button>
         <button class="btn primary small needs-net" data-a="new" data-only="desk">${ic('plus', 'sm')}Nuova</button>
         <button class="ib" data-a="lock" data-only="phone" aria-label="Blocca">${ic('lock')}</button>
         <button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi l'elenco" title="Nascondi l'elenco (Ctrl+\\)">${ic('panel')}</button>
@@ -174,6 +204,7 @@ export function renderSide(el) {
       if (b.dataset.a === 'open') app.go({ view: 'meetings', meet: b.dataset.id });
       else if (b.dataset.a === 'new') newMeeting();
       else if (b.dataset.a === 'lock') app.lock();
+      else if (b.dataset.a === 'book') openBook();
     });
     const fi = $('#mFind', el);
     fi.addEventListener('input', debounce(() => { Q = fi.value; renderSide(el); }, 150));
@@ -313,7 +344,8 @@ function update(m) {
   // Intestazione: si ridisegna solo se cambia e non ci stai scrivendo.
   const meta = $('#mMeta', el);
   const msig = JSON.stringify([d.start, d.end, d.place, d.proj, d.people, contacts(), ro(), Math.floor(Date.now() / 60000)]);
-  if (msig !== M.metaSig && !meta.contains(document.activeElement)) { meta.innerHTML = metaHTML(m); M.metaSig = msig; }
+  const ae = document.activeElement, busy = ae && meta.contains(ae) && (ae.id === 'mPlace' || ae.id === 'mProj' || (ae.id === 'mAddP' && ae.value));
+  if (msig !== M.metaSig && !busy) { const refocus = ae && ae.id === 'mAddP'; meta.innerHTML = metaHTML(m); M.metaSig = msig; if (refocus) { const i = $('#mAddP', meta); if (i) i.focus(); } }
   $('#mSum', el).innerHTML = `${ic('cal', 'sm')}<span>${esc(relDay(startOf(m)))} ${hm(startOf(m))} · ${esc(d.place || 'luogo?')} · ${(d.people || []).filter(p => !p.absent).length} presenti</span>${ic('chev', 'sm')}`;
   renderPanels(m);
   layoutClasses();
@@ -336,9 +368,8 @@ function metaHTML(m) {
     <label class="mf"><span class="k">Progetto</span><span class="v">${ic('proj', 'sm')}<select id="mProj" ${off}><option value="">Nessun progetto</option>${projs.map(p => `<option value="${p.id}" ${p.id === d.proj ? 'selected' : ''}>${esc(p.d.title || 'Senza titolo')}</option>`).join('')}</select></span></label>
     <datalist id="mPlaces">${places().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     <div class="mpeople"><span class="lab">${ic('users', 'sm')}Partecipanti</span>
-      ${(d.people || []).map((p, i) => { const em = p.n === ME ? 'tu' : mailOf(p.n); return `<span class="mpc ${p.absent ? 'absent' : ''}"><button class="mpn needs-net" data-a="absent" data-i="${i}" title="${esc(p.n === ME ? 'Tu' : (em || 'senza email'))} · tocca per segnare ${p.absent ? 'presente' : 'assente'}"><span class="mav" style="background:${colorOf(p.n)}">${esc(ini(p.n))}</span><span class="nm">${esc(p.n)}</span>${p.absent ? '<small>assente</small>' : ''}${p.n !== ME ? `<span class="mdot ${em ? '' : 'no'}"></span>` : ''}</button>${p.n !== ME ? `<button class="rx needs-net" data-a="rmp" data-i="${i}" aria-label="Togli ${esc(p.n)}">×</button>` : ''}</span>`; }).join('')}
-      <label class="maddp needs-net">${ic('plus', 'sm')}<input id="mAddP" list="mRubP" placeholder="Aggiungi…" autocomplete="off" enterkeyhint="done" ${off}></label>
-      <datalist id="mRubP">${rubrica().filter(n => !(d.people || []).some(p => p.n === n)).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      ${(d.people || []).map((p, i) => { const em = p.n === ME ? 'tu' : mailOf(p.n); return `<span class="mpc ${p.absent ? 'absent' : ''}"><button class="mpn needs-net" data-a="absent" data-i="${i}" title="${esc(p.n === ME ? 'Tu' : [azOf(p.n), em || 'senza email'].filter(Boolean).join(' · '))}${p.n === ME ? '' : ' · tocca per i dettagli'}"><span class="mav" style="background:${colorOf(p.n)}">${esc(ini(p.n))}</span><span class="nm">${esc(p.n)}</span>${p.absent ? '<small>assente</small>' : ''}${p.n !== ME ? `<span class="mdot ${em ? '' : 'no'}"></span>` : ''}</button>${p.n !== ME ? `<button class="rx needs-net" data-a="rmp" data-i="${i}" aria-label="Togli ${esc(p.n)}">×</button>` : ''}</span>`; }).join('')}
+      <span class="maddp needs-net"><button class="plusb" data-a="pnew" title="Nuova persona: nome, email, azienda" aria-label="Nuova persona" ${off}>${ic('plus', 'sm')}</button><input id="mAddP" placeholder="Aggiungi…" autocomplete="off" enterkeyhint="done" aria-label="Aggiungi partecipante: scrivi nome, azienda o email" ${off}></span>
     </div>`;
 }
 
@@ -552,7 +583,7 @@ function onClick(e, fromSheet = false) {
   if (!M) return;
   const b = e.target.closest('[data-a]');
   if (!b || (!fromSheet && b.closest('#mEd'))) return;
-  const id = M.id, a = b.dataset.a, x = xOf(b);
+  const id = M.id, a = b.dataset.a, x = xOf(b), el = M.el;
   switch (a) {
     case 'back': history.state && history.state.znk ? history.back() : app.go({ meet: null }); break;
     case 'close': app.go({ meet: null }); break;
@@ -568,7 +599,8 @@ function onClick(e, fromSheet = false) {
     case 'send': send(b.dataset.k); break;
     case 'sheet': openSheet(b.dataset.k); break;
     case 'sheettab': SH.kind = b.dataset.k; sheetFill(store.get(id)); break;
-    case 'absent': if (store.canWrite()) store.update(id, d => { const p = d.people[+b.dataset.i]; if (p) p.absent = !p.absent; }); break;
+    case 'absent': { const p = (store.get(id).d.people || [])[+b.dataset.i]; if (!p) break; if (p.n === ME) { if (store.canWrite()) store.update(id, d => { d.people[+b.dataset.i].absent = !p.absent; }); } else openPerson({ name: p.n, idx: +b.dataset.i }); break; }
+    case 'pnew': { const i = $('#mAddP', el); openPerson({ name: i ? i.value.trim() : '' }); break; }
     case 'rmp': if (store.canWrite()) store.update(id, d => { d.people.splice(+b.dataset.i, 1); }); break;
     case 'goto': if (x) { const it = (store.get(id).d[x.kind] || []).find(y => y.id === x.xid); if (it && it.src) gotoLine(it.src); } break;
     case 'del': if (x) removeX(x.kind, x.xid); break;
@@ -584,7 +616,6 @@ function onChange(e) {
   if (!store.canWrite()) return;
   if (t.id === 'mProj') { store.update(id, d => { d.proj = t.value; }); return; }
   if (t.id === 'mPlace') { M.placeDirty = false; store.update(id, d => { d.place = t.value.trim(); }); return; }
-  if (t.id === 'mAddP') { addPerson(t.value); return; }
   if (t.dataset.auto !== undefined) { setAuto(t.checked); return; }
   if (t.dataset.addresp !== undefined) { addResp(t); return; }
   const x = xOf(t);
@@ -593,6 +624,7 @@ function onChange(e) {
 function onInput(e) {
   if (!M) return;
   const t = e.target;
+  if (t.id === 'mAddP') { showSug(t); return; }
   if (t.id === 'mPlace') { M.placeDirty = true; if (store.canWrite()) savePlace(M.id, t.value.trim()); return; }
   if (t.dataset && t.dataset.edit) { const x = xOf(t); if (x && store.canWrite()) { M.pt = [M.id, x.kind, x.xid, t.textContent.trim()]; saveText(...M.pt); } return; }
   if (t.dataset && t.dataset.addresp !== undefined && (!e.inputType || e.inputType === 'insertReplacementText')) addResp(t);
@@ -600,7 +632,7 @@ function onInput(e) {
 function onKeyDown(e) {
   if (!M) return;
   const t = e.target;
-  if (t.id === 'mAddP' && e.key === 'Enter') { e.preventDefault(); addPerson(t.value); return; }
+  if (t.id === 'mAddP') { sugKey(e, t); return; }
   if (t.dataset && t.dataset.addresp !== undefined) {
     if (e.key === 'Enter') { e.preventDefault(); addResp(t); return; }
     if (e.key === 'Backspace' && !t.value) { const x = xOf(t); if (x) editX(x.kind, x.xid, it => { (it.resp || []).pop(); }); return; }
@@ -625,14 +657,174 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === '.') { e.preventDefault(); UI.side = !UI.side; saveUI(); layoutClasses(); }
 });
 
-function addPerson(v) {
-  v = String(v || '').trim();
-  if (!v || !M || !store.canWrite()) return;
+function pickPerson(n) {
+  if (!M || !store.canWrite()) return;
+  hideSug();
+  const inp = $('#mAddP', M.el); if (inp) inp.value = '';
   const m = store.get(M.id);
-  const n = findPerson(v, m) && norm(findPerson(v, m)) === norm(v) ? findPerson(v, m) : v;
   if (!(m.d.people || []).some(p => p.n === n)) store.update(M.id, d => { d.people = [...(d.people || []), { n }]; });
   setTimeout(() => { const i = $('#mAddP', M.el); if (i) { i.value = ''; i.focus(); } }, 40);
-  if (n !== ME && !okMail(mailOf(n))) toast(`${n} non ha l'email: puoi aggiungerla in «Invia report».`);
+  toast(`${n} aggiunto alla riunione${n !== ME && !okMail(mailOf(n)) ? ' · senza email' : ''}`);
+}
+
+// ---------- suggerimenti dalla rubrica mentre scrivi ----------
+const SG = { list: [], i: 0, q: '' };
+const words = v => norm(v).split(/[\s@.,;()\-]+/).filter(Boolean);
+function sugMatches(q) {
+  const k = norm(q).trim(); if (!k) return [];
+  const m = store.get(M.id);
+  const inMeet = new Set((m.d.people || []).map(p => p.n));
+  const hit = n => [n, azOf(n), mailOf(n)].some(v => v && (norm(v).startsWith(k) || words(v).some(w => w.startsWith(k))));
+  return rubrica().filter(n => !inMeet.has(n) && hit(n)).sort((a, b) => Number(!norm(b).startsWith(k)) - Number(!norm(a).startsWith(k)) || a.localeCompare(b, 'it')).slice(0, 8);
+}
+function hlt(v, q) {
+  const k = norm(q).trim(); v = String(v || '');
+  if (!k || !v) return esc(v);
+  const lv = norm(v); let i = lv.startsWith(k) ? 0 : -1;
+  if (i < 0) { const mm = lv.match(new RegExp('[\\s@.]' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); i = mm ? mm.index + 1 : lv.indexOf(k); }
+  return i < 0 ? esc(v) : esc(v.slice(0, i)) + '<mark>' + esc(v.slice(i, i + k.length)) + '</mark>' + esc(v.slice(i + k.length));
+}
+function showSug(inp) {
+  SG.q = inp.value; SG.list = sugMatches(SG.q); SG.i = SG.list.length ? 0 : -1;
+  let box = document.getElementById('mSug');
+  if (!SG.q.trim()) { hideSug(); return; }
+  if (!box) {
+    box = document.createElement('div'); box.id = 'mSug'; box.className = 'msug'; box.setAttribute('role', 'listbox');
+    document.body.appendChild(box);
+    box.addEventListener('pointerdown', e => e.preventDefault());
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.pick !== undefined) pickPerson(b.dataset.pick);
+      else if (b.dataset.pnew !== undefined) { hideSug(); openPerson({ name: b.dataset.pnew }); }
+    });
+  }
+  const r = inp.closest('.maddp').getBoundingClientRect();
+  const w = Math.min(380, window.innerWidth - 16);
+  box.style.width = w + 'px';
+  box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  const below = window.innerHeight - r.bottom;
+  if (below < 260 && r.top > below) { box.style.top = ''; box.style.bottom = (window.innerHeight - r.top + 4) + 'px'; } else { box.style.bottom = ''; box.style.top = (r.bottom + 4) + 'px'; }
+  const q = SG.q.trim();
+  const exact = rubrica().some(n => norm(n) === norm(q));
+  box.innerHTML = SG.list.map((n, i) => `<button type="button" class="${i === SG.i ? 'on' : ''}" data-pick="${esc(n)}" role="option"><span class="mav" style="background:${colorOf(n)}">${esc(ini(n))}</span><b>${hlt(n, q)}</b><small>${[azOf(n) ? hlt(azOf(n), q) : '', mailOf(n) ? hlt(mailOf(n), q) : '<i>senza email</i>'].filter(Boolean).join(' · ')}</small></button>`).join('')
+    + (SG.list.length ? '' : '<div class="none">Nessun altro in rubrica con queste lettere.</div>')
+    + (exact ? '' : `<button type="button" class="pnewb ${SG.list.length ? '' : 'on'}" data-pnew="${esc(q)}"><span class="ico">${ic('plus', 'sm')}</span><b>Nuova persona «${esc(q)}»</b><small>Aggiungi email e azienda: resta in rubrica</small></button>`);
+}
+function hideSug() { const b = document.getElementById('mSug'); if (b) b.remove(); }
+function sugKey(e, t) {
+  const box = document.getElementById('mSug');
+  const btns = box ? [...box.querySelectorAll('button')] : [];
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && btns.length) {
+    e.preventDefault();
+    let i = btns.findIndex(b => b.classList.contains('on'));
+    i = (i + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length;
+    btns.forEach((b, j) => b.classList.toggle('on', j === i));
+    btns[i].scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (e.key === 'Escape' && box) { e.preventDefault(); e.stopPropagation(); hideSug(); return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const v = t.value.trim(); if (!v) return;
+    const on = box && box.querySelector('button.on');
+    if (on && on.dataset.pick !== undefined) return pickPerson(on.dataset.pick);
+    if (on && on.dataset.pnew !== undefined) { hideSug(); return openPerson({ name: on.dataset.pnew }); }
+    const ex = rubrica().find(n => norm(n) === norm(v));
+    if (ex) return pickPerson(ex);
+    if (norm(v) === 'io') return pickPerson(ME);
+    hideSug(); openPerson({ name: v });
+  }
+}
+document.addEventListener('focusout', e => { if (e.target && e.target.id === 'mAddP') setTimeout(hideSug, 150); });
+window.addEventListener('resize', hideSug);
+document.addEventListener('scroll', e => { if (document.getElementById('mSug') && !(e.target.closest && e.target.closest('#mSug'))) hideSug(); }, true);
+
+// ---------- form persona (nuova o modifica) ----------
+/** o: { name, idx (posizione tra i partecipanti della riunione aperta), from: 'meet'|'book' } */
+function openPerson(o = {}) {
+  if (ro()) return;
+  const name = String(o.name || '').trim();
+  const known = !!name && rubrica().includes(name);
+  const isNew = !known;
+  const fromBook = o.from === 'book';
+  const m = M && store.get(M.id);
+  const p = !fromBook && m && o.idx != null ? (m.d.people || [])[o.idx] : null;
+  const cnt = known ? meetings().filter(x => involved(x).includes(name)).length : 0;
+  const el = sheet(`<form class="mpform" autocomplete="off">
+    <h3 class="mph3">${isNew ? ic('plus') : `<span class="mav" style="background:${colorOf(name)}">${esc(ini(name))}</span>`}<span>${isNew ? 'Nuova persona' : esc(name)}</span></h3>
+    <label class="flab" for="pfN">Nome e cognome *</label><input class="field-in" id="pfN" value="${esc(name)}" placeholder="es. Marta Bianchi" required>
+    <label class="flab" for="pfE">Email</label><input class="field-in" id="pfE" type="email" inputmode="email" value="${esc(isNew ? '' : mailOf(name))}" placeholder="facoltativa, serve per il report">
+    <div class="muted mfhint">Senza email la persona non riceve il report.</div>
+    <label class="flab" for="pfA">Azienda</label><input class="field-in" id="pfA" list="pfAz" value="${esc(isNew ? '' : azOf(name))}" placeholder="facoltativa">
+    <datalist id="pfAz">${companies().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    ${p ? `<label class="check-line mfchk"><input type="checkbox" id="pfAbs" ${p.absent ? 'checked' : ''}> Assente a questa riunione</label>` : ''}
+    <p class="muted mfhint">${isNew ? 'Resta salvata (cifrata) in rubrica: la prossima volta basta scrivere le prime lettere del nome, dell’azienda o dell’email.' : `In rubrica · compare in ${cnt} ${cnt === 1 ? 'riunione' : 'riunioni'}. Le modifiche valgono per tutte.`}</p>
+    <div class="row-end mfrow">${p ? `<button type="button" class="btn ghost small mdanger" data-rm>${ic('trash', 'sm')}Togli dalla riunione</button>` : ''}${fromBook && !isNew ? `<button type="button" class="btn ghost small mdanger" data-del>${ic('trash', 'sm')}Elimina dalla rubrica</button>` : ''}<span class="grow"></span>
+      <button type="button" class="btn ghost" data-close>Annulla</button><button type="submit" class="btn primary needs-net">${isNew ? (fromBook || !M ? 'Salva in rubrica' : 'Aggiungi alla riunione') : 'Salva'}</button></div>
+  </form>`, { label: isNew ? 'Nuova persona' : 'Persona', onClose: () => { if (fromBook) setTimeout(openBook, 0); } });
+  const N = $('#pfN', el), E = $('#pfE', el), A = $('#pfA', el);
+  setTimeout(() => (name ? E : N).focus(), 60);
+  const back = () => { if (fromBook) return; closeOverlay(); };
+  $('form', el).addEventListener('submit', ev => {
+    ev.preventDefault();
+    const n = N.value.trim();
+    if (!n) { N.classList.add('bad'); N.focus(); return; }
+    const em = E.value.trim();
+    if (em && !okMail(em)) { E.classList.add('bad'); E.focus(); toast('Indirizzo email non valido.'); return; }
+    if (!store.canWrite()) return;
+    const dup = rubrica().find(x => norm(x) === norm(n) && x !== (known ? name : null));
+    let nn;
+    if (dup && isNew) { nn = setPerson(dup, dup, em || mailOf(dup), A.value.trim() || azOf(dup)); }
+    else nn = setPerson(known ? name : null, n, em, A.value.trim());
+    const abs = $('#pfAbs', el);
+    if (M && !fromBook) {
+      store.update(M.id, d => {
+        d.people = d.people || [];
+        if (!d.people.some(x => x.n === nn)) d.people.push({ n: nn });
+        if (abs) { const q = d.people.find(x => x.n === nn); if (q) q.absent = abs.checked; }
+      });
+    }
+    closeOverlay();
+    toast(dup && isNew ? `${dup} era già in rubrica: dati aggiornati` : isNew ? (fromBook || !M ? `${nn} salvato in rubrica` : `${nn} aggiunto alla riunione e alla rubrica`) : `${nn} aggiornato`);
+    if (M && !fromBook) setTimeout(() => { const i = $('#mAddP', M.el); if (i) { i.value = ''; i.focus(); } }, 60);
+  });
+  el.addEventListener('click', ev => {
+    if (ev.target.closest('[data-rm]') && p && store.canWrite()) {
+      store.update(M.id, d => { d.people = (d.people || []).filter(x => x.n !== p.n); });
+      closeOverlay(); toast(`${p.n} tolto dalla riunione (resta in rubrica)`);
+    }
+    if (ev.target.closest('[data-del]')) {
+      delPerson(name); closeOverlay();
+      toast(`${name} eliminato dalla rubrica (le riunioni passate restano com'erano)`);
+    }
+  });
+  void back;
+}
+
+// ---------- rubrica completa ----------
+let BQ = '';
+function openBook() {
+  const el = sheet(`<div class="mbook"><div class="mbhead"><h3>${ic('users')}<span>Persone in rubrica</span></h3>
+      <label class="searchbox mbfind">${ic('search', 'sm')}<input id="mbQ" type="search" placeholder="Cerca per nome, azienda o email" value="${esc(BQ)}" autocomplete="off"></label>
+      <button class="btn primary small needs-net" data-bnew>${ic('plus', 'sm')}Nuova persona</button></div>
+    <div class="mbtab scroll"></div>
+    <div class="row-end"><span class="muted mbnote">Le persone entrano in rubrica quando le aggiungi a una riunione o come responsabili. Tocca una riga per modificarla.</span><button class="btn ghost" data-close>Chiudi</button></div></div>`, { wide: true, label: 'Rubrica' });
+  el.classList.add('mbookw');
+  const fill = () => {
+    const k = norm(BQ).trim();
+    const all = rubrica();
+    const rows = all.filter(n => !k || norm([n, azOf(n), mailOf(n)].join(' ')).includes(k));
+    const cnt = n => meetings().filter(x => involved(x).includes(n)).length;
+    $('h3 span', el).textContent = `Persone in rubrica · ${all.length}`;
+    $('.mbtab', el).innerHTML = `<table><tr><th>Nome</th><th>Azienda</th><th class="mbe">Email</th><th class="mbe">Riunioni</th></tr>${rows.map(n => `<tr data-pe="${esc(n)}"><td class="nm"><div class="nmw"><span class="mav" style="background:${colorOf(n)}">${esc(ini(n))}</span><span>${hlt(n, BQ)}<small class="mbsm">${mailOf(n) ? hlt(mailOf(n), BQ) : 'senza email'}</small></span></div></td><td>${azOf(n) ? hlt(azOf(n), BQ) : '<span class="muted">—</span>'}</td><td class="mbe">${mailOf(n) ? hlt(mailOf(n), BQ) : '<span class="muted">senza email</span>'}</td><td class="mbe muted">${cnt(n)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nessuno trovato.</td></tr>'}</table>`;
+  };
+  fill();
+  $('#mbQ', el).addEventListener('input', debounce(e => { BQ = e.target.value; fill(); }, 120));
+  el.addEventListener('click', e => {
+    const r = e.target.closest('[data-pe]');
+    if (r) { openPerson({ name: r.dataset.pe, from: 'book' }); return; }
+    if (e.target.closest('[data-bnew]')) openPerson({ name: '', from: 'book' });
+  });
 }
 function addResp(t) {
   const v = t.value.trim();
