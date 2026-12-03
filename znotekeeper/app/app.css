@@ -977,3 +977,17 @@ button.chip.tag:hover{filter:brightness(.96)}
 .pnatts{padding:0 10px 10px}
 .pnac{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:12px;flex:none}
 .pnac .i{width:13px;height:13px}
+
+/* 2.1.1: menu a sinistra compatto (icone più piccole e vicine), scorrevole con frecce se non sta in altezza */
+.app.desk .nav{gap:0;padding:6px 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.app.desk .nav button{font-size:10px;gap:1px;line-height:1.15}
+.app.desk .nav .pill{padding:2px 12px}
+.app.desk .nav .pill .i{width:18px;height:18px}
+.navscr{display:none}
+.app.desk .navscr{position:absolute;left:0;width:84px;height:24px;z-index:6;display:grid;place-items:center;color:var(--muted);background:var(--surface-2);border-right:1px solid var(--line)}
+.app.desk .navscr[hidden]{display:none}
+.app.desk .navscr:hover{color:var(--ink);background:var(--surface-3)}
+.app.desk .navscr.up{top:0;box-shadow:0 6px 8px -6px rgba(0,0,0,.25)}
+.app.desk .navscr.up .i{transform:rotate(180deg)}
+.app.desk .navscr.down{bottom:0;box-shadow:0 -6px 8px -6px rgba(0,0,0,.25)}
+body.offline .app.desk .navscr.up{top:22px}

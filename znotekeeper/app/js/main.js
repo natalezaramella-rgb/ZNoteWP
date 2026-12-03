@@ -52,6 +52,13 @@ if (window.visualViewport) {
   fitVV();
 }
 
+function navArrows() {
+  const n = $('#nav'), u = $('#navUp'), d = $('#navDown');
+  if (!n || !u) return;
+  const on = app.desk && !n.hidden && n.scrollHeight > n.clientHeight + 2;
+  u.hidden = !on || n.scrollTop < 4;
+  d.hidden = !on || n.scrollTop + n.clientHeight > n.scrollHeight - 4;
+}
 function shell() {
   root.innerHTML = `
     <div id="screens"></div>
@@ -69,7 +76,15 @@ function shell() {
       <button class="navtheme" data-nav="theme" title="Cambia tema"><span class="pill">${ic('sun')}</span><span class="tl">Tema</span></button>
       <button class="navlock" data-nav="lock" title="Blocca (Ctrl+Maiusc+L)"><span class="pill">${ic('lock')}</span>Blocca</button>
     </nav>
+    <button class="navscr up" id="navUp" data-only="desk" aria-label="Scorri il menu in su" hidden>${ic('chev')}</button>
+    <button class="navscr down" id="navDown" data-only="desk" aria-label="Scorri il menu in giù" hidden>${ic('chev')}</button>
     <div id="overlay"></div><div id="toastRoot"></div>`;
+  // PC: se le voci non stanno in altezza, il menu scorre con le frecce in alto e in basso (e con la rotella).
+  const nav = $('#nav');
+  nav.addEventListener('scroll', navArrows, { passive: true });
+  window.addEventListener('resize', navArrows);
+  $('#navUp').addEventListener('click', () => nav.scrollBy({ top: -160, behavior: 'smooth' }));
+  $('#navDown').addEventListener('click', () => nav.scrollBy({ top: 160, behavior: 'smooth' }));
   $('#nav').addEventListener('click', e => {
     const b = e.target.closest('[data-nav]');
     if (!b) return;
@@ -383,6 +398,8 @@ export function render() {
   const nav = R.view;
   const inMore = ['vault', 'access', 'secrets', 'settings'].includes(nav);
   $$('#nav [data-nav]').forEach(b => b.setAttribute('aria-current', String(b.dataset.nav === nav || (b.dataset.nav === 'more' && inMore))));
+  if (desk) { const cur = $('#nav [aria-current="true"]'); if (cur && nav !== lastRendered.view) cur.scrollIntoView({ block: 'nearest' }); }
+  requestAnimationFrame(navArrows);
   const offlineBar = $('#offlineBar');
   if (S.offline && !offlineBar) root.insertAdjacentHTML('afterbegin', '<div class="offline-bar" id="offlineBar">Offline · sola lettura delle note già scaricate</div>');
   if (!S.offline && offlineBar) offlineBar.remove();
