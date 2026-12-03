@@ -61,12 +61,14 @@
 .mpc.absent{opacity:.6}
 .mpc.absent .nm{text-decoration:line-through}
 .mpc small{font-weight:500;color:var(--muted);font-size:11px}
-.mpc .rx{color:var(--muted);font-weight:400;padding:0 8px 0 0;display:none;font-size:15px;line-height:1}
-.mpc:hover .rx,.mpc:focus-within .rx{display:inline}
-@media (hover:none){.mpc .rx{display:inline}}
+.mpc .rx{color:var(--muted);font-weight:400;padding:0 8px 0 0;visibility:hidden;font-size:15px;line-height:1}
+.mpc:hover .rx,.mpc:focus-within .rx{visibility:visible}
+@media (hover:none){.mpc .rx{visibility:visible}}
 .mdot{width:6px;height:6px;border-radius:50%;background:var(--act);flex:none}
 .mdot.no{background:transparent;border:1px solid var(--muted)}
-.maddp{display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}
+.maddp{display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--line);border-radius:999px;padding:2px 10px 2px 3px;color:var(--muted)}
+.maddp .plusb{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--muted)}
+.maddp .plusb:hover{background:var(--surface-3);color:var(--ink)}
 .maddp input{border:0;background:none;outline:none;width:110px;font:inherit;font-size:13px;color:var(--ink)}
 @container (max-width:600px){.mmeta{grid-template-columns:1fr 1fr}.mf.mwhen{grid-column:1 / -1;border-bottom:1px solid var(--line)}.mf.mwhen + .mf{border-left:0}}
 
@@ -236,3 +238,45 @@
 .app:not(.desk) .sheet.mrepw{max-height:94%}
 .app:not(.desk) .mrgrid{grid-template-columns:1fr}
 .app:not(.desk) .mrlist,.app:not(.desk) .mrprev{overflow:visible}
+
+/* 2.2.0: anagrafica delle persone (rubrica): suggerimenti, form persona, elenco */
+.msug{position:fixed;z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 50px -20px rgba(0,0,0,.45);padding:5px;display:grid;gap:1px;max-height:330px;overflow-y:auto}
+.msug button{display:grid;grid-template-columns:28px 1fr;gap:1px 9px;align-items:center;text-align:left;padding:6px 8px;border-radius:8px;min-width:0}
+.msug button .mav{grid-row:span 2;width:28px;height:28px;font-size:10.5px}
+.msug button b{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msug button small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.msug button.on,.msug button:hover{background:var(--surface-2)}
+.msug button.pnewb{border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:3px}
+.msug button.pnewb b{color:var(--accent)}
+.msug .ico{grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.msug mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
+.msug .none{padding:8px 10px;color:var(--muted);font-size:12.5px}
+.mpform .mph3{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.mpform .mph3 .mav{width:32px;height:32px;font-size:12px}
+.mpform .flab{margin-top:10px}
+.mpform .field-in.bad{border-color:var(--danger)}
+.mfhint{font-size:12.5px;margin:6px 0 0}
+.mfchk{margin-top:12px}
+.mfrow{margin-top:16px;flex-wrap:wrap;gap:8px;align-items:center}
+.mfrow .grow{flex:1}
+.mdanger{color:var(--danger)}
+.app.desk .sheet.mbookw{width:min(820px,92vw);height:min(80vh,720px);max-height:none;display:flex;flex-direction:column;overflow:hidden}
+.mbook{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1}
+.mbhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mbhead h3{display:flex;align-items:center;gap:8px;margin:0;flex:1 1 220px}
+.mbfind{margin:0;flex:1 1 240px}
+.mbtab{border:1px solid var(--line);border-radius:12px;flex:1;min-height:200px}
+.mbtab table{width:100%;border-collapse:collapse;font-size:14px;color:inherit}
+.mbtab th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-size:11.5px;color:var(--muted);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line);z-index:1}
+.mbtab td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.mbtab tr[data-pe]{cursor:pointer}
+.mbtab tr[data-pe]:hover td{background:var(--surface-2)}
+.mbtab td.nm{font-weight:600}
+.mbtab .nmw{display:flex;align-items:center;gap:9px}
+.mbtab .nmw > span:last-child{display:grid;min-width:0}
+.mbtab .mbsm{display:none;font-weight:400;font-size:12px;color:var(--muted)}
+.mbtab mark{background:var(--accent-soft);color:inherit;border-radius:3px}
+.mbnote{flex:1;font-size:12.5px}
+.app:not(.desk) .mbtab .mbe{display:none}
+.app:not(.desk) .mbtab .mbsm{display:block}
+.app:not(.desk) .sheet.mbookw{height:88%;display:flex;flex-direction:column}
