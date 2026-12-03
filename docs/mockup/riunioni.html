@@ -143,6 +143,46 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .addp{display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}
 .addp input{border:0;background:none;outline:none;width:110px;font-size:13px;color:var(--ink)}
 
+/* anagrafica: suggerimenti, form persona, rubrica */
+.pc .az{font-weight:500;color:var(--muted);font-size:11.5px}
+.addp{cursor:text}
+.addp .plusb{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;color:var(--muted)}
+.addp .plusb:hover{background:var(--surface-3);color:var(--ink)}
+.psug{position:fixed;z-index:20;min-width:300px;max-width:380px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:5px;display:grid;gap:1px;max-height:320px;overflow-y:auto}
+.psug button{display:grid;grid-template-columns:26px 1fr;gap:2px 9px;align-items:center;text-align:left;padding:6px 8px;border-radius:8px}
+.psug button .av{grid-row:span 2;margin:0;border:0;width:26px;height:26px;font-size:10.5px}
+.psug button b{font-weight:600;font-size:13.5px}
+.psug button small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psug button.on,.psug button:hover{background:var(--surface-2)}
+.psug button.pnewb{grid-template-columns:26px 1fr;border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:3px;color:var(--accent)}
+.psug button.pnewb .ico{grid-row:span 2;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.psug mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
+.psug .none{padding:8px 10px;color:var(--muted);font-size:12.5px}
+.pdlg{width:min(420px,100%);gap:10px}
+.pdlg .who{display:flex;align-items:center;gap:10px}
+.pdlg .who .av{width:36px;height:36px;font-size:13px;margin:0;border:0}
+.fld{display:grid;gap:4px}
+.fld span{font-size:12px;font-weight:700;color:var(--muted)}
+.fld input{border:1px solid var(--line);background:var(--surface-2);border-radius:10px;padding:9px 11px;outline:none;font-size:14px;color:var(--ink)}
+.fld input:focus{border-color:var(--accent)}
+.fld input.bad{border-color:var(--danger)}
+.fld em{font-style:normal;font-size:11.5px;color:var(--muted)}
+.prow2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pdlg .chk{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.pdlg .row .sp{flex:1}
+.btn.danger{color:var(--danger)}
+.rbdlg{width:min(760px,100%);height:min(640px,100%);grid-template-rows:auto auto 1fr auto;overflow:hidden}
+.rbtab{overflow-y:auto;min-height:0;border:1px solid var(--line);border-radius:12px}
+.rbtab table{width:100%;border-collapse:collapse;font-size:13.5px;color:inherit}
+.rbtab th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-size:11.5px;color:var(--muted);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line)}
+.rbtab td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.rbtab tr[data-pedit]{cursor:pointer}
+.rbtab tr[data-pedit]:hover td{background:var(--surface-2)}
+.rbtab td.nm{display:flex;align-items:center;gap:8px;font-weight:600}
+.rbtab td.nm .av{margin:0;border:0}
+.rbtab .mut{color:var(--muted)}
+.app.phone .rbtab .hide-ph{display:none}
+.app.phone .prow2{grid-template-columns:1fr}
 /* barra di formattazione */
 .tb{display:flex;align-items:center;gap:2px;padding:4px 0;border-bottom:1px solid var(--line);margin-bottom:4px;position:sticky;top:-14px;background:var(--surface);z-index:3;flex-wrap:wrap}
 .tb .ib{width:34px;height:34px}
@@ -451,6 +491,8 @@ const IC={
  cal:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
  pin:'<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/>',
+ org:'<path d="M4 21V6l7-3v18M11 9h9v12M7 8h1M7 12h1M7 16h1M14 13h2M14 17h2"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
  users:'<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.7-3.4 3-5.5 6-5.5s5.3 2.1 6 5.5M16 5.5a3 3 0 0 1 0 6M18 14.3c1.7.6 2.8 2.4 3.2 5.2"/>',
  bold:'<path d="M7 4.5h6a3.5 3.5 0 0 1 0 7H7zM7 11.5h7a3.5 3.5 0 0 1 0 7H7z"/>',
  italic:'<path d="M10 4.5h8M6 19.5h8M14.5 4.5l-5 15"/>',
@@ -595,7 +637,7 @@ function listHtml(){
       <div class="meta">${avs(m)}<span class="sp"></span><span class="cnt d ${m.dec.length?'':'zero'}">${m.dec.length} D</span><span class="cnt a ${m.act.length?'':'zero'}">${m.act.length} A</span></div></button>`;});
   if(!ms.length)out=`<div class="pempty" style="padding:24px 14px">Nessuna riunione trovata.</div>`;
   return `<section class="list">
-    <div class="head"><span class="apptitle">Riunioni</span><button class="btn pri" data-new>${ic('plus','sm')}Nuova</button></div>
+    <div class="head"><span class="apptitle">Riunioni</span><button class="ib" data-rubrica title="Persone in rubrica (nome, email, azienda)" aria-label="Rubrica">${ic('users')}</button><button class="btn pri" data-new>${ic('plus','sm')}Nuova</button></div>
     <label class="searchbox">${ic('search','sm')}<input id="q" placeholder="Cerca in oggetto, persone, appunti…" value="${esc(S.q)}"></label>
     <div class="items" id="items">${out}</div></section>`;
 }
@@ -614,9 +656,8 @@ function metaHtml(m){
   <datalist id="luoghi">${LUOGHI.map(l=>`<option value="${esc(l)}">`).join('')}</datalist>`;
 }
 function peopleHtml(m){
-  return `<span class="lab">${ic('users','sm')}Partecipanti</span>${m.people.map((p,i)=>`<button class="pc ${p.absent?'absent':''}" data-pp="${i}" title="${esc(mailOf(p.n)||'senza email')} · tocca per segnare ${p.absent?'presente':'assente'}"><span class="av" style="background:${colorOf(p.n)}">${ini(p.n)}</span><span class="nm">${esc(p.n)}</span>${p.absent?'<small>assente</small>':''}<span class="ml ${mailOf(p.n)?'':'no'}" title="${mailOf(p.n)?esc(mailOf(p.n)):'senza email'}"></span>${p.n!=='Io'?`<span class="x" data-rmp="${i}">×</span>`:''}</button>`).join('')}
-   <label class="addp">${ic('plus','sm')}<input id="addp" list="rubrica" placeholder="Aggiungi…"></label>
-   <datalist id="rubrica">${RUBRICA.filter(n=>!m.people.some(p=>p.n===n)).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+  return `<span class="lab">${ic('users','sm')}Partecipanti</span>${m.people.map((p,i)=>`<button class="pc ${p.absent?'absent':''}" data-pp="${i}" title="${esc([azOf(p.n),mailOf(p.n)||'senza email'].filter(Boolean).join(' · '))} · tocca per i dettagli"><span class="av" style="background:${colorOf(p.n)}">${ini(p.n)}</span><span class="nm">${esc(p.n)}</span>${p.absent?'<small>assente</small>':''}<span class="ml ${mailOf(p.n)?'':'no'}" title="${mailOf(p.n)?esc(mailOf(p.n)):'senza email'}"></span>${p.n!=='Io'?`<span class="x" data-rmp="${i}">×</span>`:''}</button>`).join('')}
+   <span class="addp"><button class="plusb" data-pnew title="Nuova persona: nome, email, azienda" aria-label="Nuova persona">${ic('plus','sm')}</button><input id="addp" placeholder="Aggiungi…" autocomplete="off" aria-label="Aggiungi partecipante: scrivi il nome"></span>`;
 }
 function summaryHtml(m){
   const pres=m.people.filter(p=>!p.absent).length;
@@ -750,6 +791,22 @@ const EMAIL={'Io':'io@example.com','Marta Bianchi':'marta.bianchi@example.com','
  'Paolo Conti':'p.conti@example.com','Sara Gallo':'sara.gallo@example.com','Andrea Riva':'','Fotografo Studio Luce':'info@studioluce.example',
  'Ufficio acquisti':'acquisti@example.com','Direzione':'','Amministratore condominio':'amministratore@example.com'};
 const mailOf=n=>EMAIL[n]||'';
+// Anagrafica (rubrica): nome + email facoltativa + azienda facoltativa, salvata cifrata e riusata in tutte le riunioni.
+const AZ={'Marta Bianchi':'Zaramella Consulting','Luca Ferri':'Zaramella Consulting','Giulia Neri':'Studio Neri Architetti','Paolo Conti':'Officina Conti srl',
+ 'Sara Gallo':'ASD Polisportiva','Andrea Riva':'Energia Futura spa','Fotografo Studio Luce':'Studio Luce','Ufficio acquisti':'Energia Futura spa','Amministratore condominio':'Gestioni Immobiliari Rossi'};
+const azOf=n=>AZ[n]||'';
+const companies=()=>[...new Set(Object.values(AZ).filter(Boolean))].sort();
+function meetingsOf(n){return M.filter(m=>m.people.some(p=>p.n===n)||m.dec.some(d=>(d.resp||[]).includes(n))||m.act.some(a=>(a.resp||[]).includes(n))).length;}
+function savePerson(old,n,email,az){
+  n=n.trim();if(old&&old!==n){ // rinomina: aggiorna rubrica e riunioni
+    const i=RUBRICA.indexOf(old);if(i>=0)RUBRICA[i]=n;
+    for(const m of M){m.people.forEach(p=>{if(p.n===old)p.n=n;});[...m.dec,...m.act].forEach(x=>{x.resp=(x.resp||[]).map(r=>r===old?n:r);});}
+    delete EMAIL[old];delete AZ[old];
+  }
+  if(!RUBRICA.includes(n))RUBRICA.push(n);
+  EMAIL[n]=email.trim();AZ[n]=az.trim();
+  return n;
+}
 const okMail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v||'');
 function involved(m){ // partecipanti + responsabili di decisioni e azioni (anche esterni)
   return [...new Set([...m.people.map(p=>p.n),...m.dec.flatMap(d=>d.resp||[]),...m.act.flatMap(a=>a.resp||[])])];
@@ -987,7 +1044,7 @@ function render(){
   readEditor();
   const m=cur();
   app.innerHTML=navHtml()+listHtml()+(m?detailHtml(m):`<section class="detail"><div class="pempty" style="margin:auto">Nessuna riunione selezionata.</div></section>`)+bnavHtml()
-    +`<button class="fab" data-new>${ic('plus')}Nuova riunione</button>`+(S.menu?menuHtml():'')+(S.dlg==='verbale'&&m?verbaleHtml(m):'')+(S.dlg==='report'&&m?reportHtml(m):'');
+    +`<button class="fab" data-new>${ic('plus')}Nuova riunione</button>`+(S.menu?menuHtml():'')+(S.dlg==='verbale'&&m?verbaleHtml(m):'')+(S.dlg==='report'&&m?reportHtml(m):'')+(S.dlg==='person'&&m?personHtml():'')+(S.dlg==='rubrica'?rubricaHtml():'');
   layout();
   if(m){mountEditor(m);refreshSide();}
 }
@@ -1010,6 +1067,8 @@ app.addEventListener('input',e=>{
   const t=e.target;const m=cur();
   if(t.id==='ed'){normalize();readEditor();trackSel();return;}
   if(t.id==='q'){S.q=t.value;refreshList();return;}
+  if(t.id==='addp'){showSug(t);return;}
+  if(t.id==='rbq'){RB.q=t.value;const tb=document.querySelector('.rbtab');const tmp=document.createElement('div');tmp.innerHTML=rubricaHtml();tb.replaceWith(tmp.querySelector('.rbtab'));return;}
   if(t.dataset.addresp!==undefined){if(!e.inputType||e.inputType==='insertReplacementText')addResp(t);return;}
   if(t.id==='title'){m.title=t.value;document.querySelector('.crumb').textContent='Riunioni › '+(t.value||'Nuova riunione');refreshList();return;}
   if(t.id==='place'){m.place=t.value;refreshList();return;}
@@ -1018,7 +1077,6 @@ app.addEventListener('input',e=>{
 app.addEventListener('change',e=>{
   const t=e.target;const m=cur();
   if(t.id==='proj'){m.proj=t.value;return;}
-  if(t.id==='addp'){addPerson(t.value);return;}
   if(t.dataset.email!==undefined){const v=t.value.trim();if(v&&!okMail(v)){t.style.borderColor='var(--danger)';return;}EMAIL[t.dataset.email]=v;R.to=t.dataset.email;rerenderReport();refreshMeta();return;}
   if(t.dataset.roff!==undefined){if(t.checked)R.off.delete(t.dataset.roff);else R.off.add(t.dataset.roff);rerenderReport();return;}
   if(t.dataset.ropt){R[t.dataset.ropt]=t.checked;rerenderReport();return;}
@@ -1027,9 +1085,16 @@ app.addEventListener('change',e=>{
   const row=t.closest('[data-aid]');if(!row)return;const a=m.act.find(x=>x.id===row.dataset.aid);
   if(t.dataset.due!==undefined){a.due=t.value;refreshSide();}
 });
+app.addEventListener('submit',e=>{if(e.target.id==='pform'){e.preventDefault();submitPerson();}});
+app.addEventListener('focusout',e=>{if(e.target.id==='addp')setTimeout(()=>{if(!document.activeElement||!document.activeElement.closest('#psug'))hideSug();},150);});
 app.addEventListener('keydown',e=>{
   const t=e.target;
-  if(t.id==='addp'&&e.key==='Enter'){e.preventDefault();addPerson(t.value);return;}
+  if(t.id==='addp'){
+    const box=document.getElementById('psug');const btns=box?[...box.querySelectorAll('button')]:[];
+    if((e.key==='ArrowDown'||e.key==='ArrowUp')&&btns.length){e.preventDefault();let i=btns.findIndex(b=>b.classList.contains('on'));i=(i+(e.key==='ArrowDown'?1:-1)+btns.length)%btns.length;btns.forEach((b,j)=>b.classList.toggle('on',j===i));PS.i=i<PS.list.length?i:-1;return;}
+    if(e.key==='Enter'){e.preventDefault();const on=box&&box.querySelector('button.on');if(on&&on.dataset.pnew!==undefined){openPerson('new',on.dataset.pnew,null,'meet');return;}addPerson(t.value);return;}
+    if(e.key==='Escape'){hideSug();t.value='';return;}
+    return;}
   if(t.dataset&&t.dataset.addresp!==undefined&&e.key==='Enter'){e.preventDefault();addResp(t);return;}
   if(t.dataset&&t.dataset.addresp!==undefined&&e.key==='Backspace'&&!t.value){const it=itemOf(t);if(it&&it.resp.length){it.resp.pop();refreshSide();refocusResp(t);}return;}
   if(t.dataset&&t.dataset.add!==undefined&&e.key==='Enter'&&t.value.trim()){
@@ -1049,6 +1114,7 @@ app.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-open]');const m=cur();
   if(S.menu&&!e.target.closest('#menu')&&!e.target.closest('[data-menu]')){S.menu=false;document.getElementById('menu')?.remove();}
   if(e.target.matches('[data-scrim]')){S.dlg=null;render();return;}
+  const pe=e.target.closest('[data-pedit]');if(pe){openPerson('edit',pe.dataset.pedit,null,'rubrica');return;}
   const rr=e.target.closest('[data-rto]');if(rr&&!e.target.closest('input')){R.to=rr.dataset.rto;rerenderReport();return;}
   if(!b)return;const d=b.dataset;
   if(d.open){readEditor();S.sel=d.open;S.detail=true;S.sheet=null;S.metaOpen=false;render();return;}
@@ -1067,11 +1133,17 @@ app.addEventListener('click',e=>{
   if(d.metaopen!==undefined){S.metaOpen=!S.metaOpen;layout();return;}
   if(d.goto){gotoLine(d.goto);return;}
   if(d.rmp!==undefined){e.stopPropagation();m.people.splice(+d.rmp,1);refreshMeta();return;}
-  if(d.pp!==undefined){if(e.target.closest('[data-rmp]')){m.people.splice(+e.target.closest('[data-rmp]').dataset.rmp,1);refreshMeta();return;}const p=m.people[+d.pp];p.absent=!p.absent;refreshMeta();return;}
+  if(d.pp!==undefined){if(e.target.closest('[data-rmp]')){m.people.splice(+e.target.closest('[data-rmp]').dataset.rmp,1);refreshMeta();return;}const p=m.people[+d.pp];openPerson('edit',p.n,+d.pp,'meet');return;}
+  if(d.pick!==undefined){pickPerson(d.pick);return;}
+  if(d.pnew!==undefined){const i=document.getElementById('addp');openPerson('new',d.pnew||(i&&i.value.trim())||'',null,'meet');return;}
+  if(d.prm!==undefined){const n=m.people[+d.prm].n;m.people.splice(+d.prm,1);S.dlg=null;render();toast(`${n} tolto dalla riunione (resta in rubrica)`);return;}
+  if(d.pdel!==undefined){const n=PF.name;const i=RUBRICA.indexOf(n);if(i>=0)RUBRICA.splice(i,1);delete EMAIL[n];delete AZ[n];S.dlg='rubrica';render();toast(`${n} eliminato dalla rubrica (le riunioni passate restano com'erano)`);return;}
+  if(d.rubrica!==undefined){readEditor();RB.q='';S.dlg='rubrica';render();return;}
+  if(d.rbnew!==undefined){openPerson('new','',null,'rubrica');return;}
   if(d.end!==undefined){readEditor();m.end=new Date();render();toast(`Riunione terminata alle ${hm(m.end)}`);return;}
   if(d.menu!==undefined){S.menu=!S.menu;if(S.menu)app.insertAdjacentHTML('beforeend',menuHtml());else document.getElementById('menu')?.remove();return;}
   if(d.verbale!==undefined){readEditor();S.menu=false;S.dlg='verbale';render();return;}
-  if(d.closedlg!==undefined){S.dlg=null;render();return;}
+  if(d.closedlg!==undefined){S.dlg=S.dlg==='person'&&PF.from==='rubrica'?'rubrica':null;render();return;}
   if(d.md!==undefined){S.menu=false;document.getElementById('menu')?.remove();toast('Verbale copiato in Markdown (finto, è un mockup)');return;}
   if(d.mail!==undefined){readEditor();S.menu=false;S.dlg='report';render();return;}
   if(d.rsend!==undefined){const ppl=involved(m).filter(n=>n!=='Io'&&okMail(mailOf(n))&&!R.off.has(n));m.sent=new Date();S.dlg=null;render();toast(`Report inviato a ${ppl.length} persone${R.copy?' + copia a te':''}`);return;}
@@ -1102,11 +1174,81 @@ function fmt(k){
   lastSel.lines.forEach(d=>{if(k==='h'){d.classList.toggle('h');d.classList.remove('li');}else{d.classList.toggle('li');d.classList.remove('h');}});
   readEditor();
 }
+/* ---------- anagrafica: suggerimenti mentre scrivi, form persona, rubrica ---------- */
+const PS={q:'',i:0,list:[]};
+function sugMatches(q,m){
+  const k=q.trim().toLowerCase();if(!k)return [];
+  const hit=n=>[n,azOf(n),mailOf(n)].some(v=>v&&v.toLowerCase().split(/[\s@.]+/).some(w=>w.startsWith(k))||(v&&v.toLowerCase().startsWith(k)));
+  return RUBRICA.filter(n=>n!=='Io'&&!m.people.some(p=>p.n===n)&&hit(n)).slice(0,7);
+}
+const hlt=(v,q)=>{const k=q.trim();if(!k||!v)return esc(v||'');const lv=v.toLowerCase(),lk=k.toLowerCase();let i=lv.startsWith(lk)?0:-1;if(i<0){const mm=lv.match(new RegExp('[\\s@.]'+lk.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));i=mm?mm.index+1:lv.indexOf(lk);}return i<0?esc(v):esc(v.slice(0,i))+'<mark>'+esc(v.slice(i,i+k.length))+'</mark>'+esc(v.slice(i+k.length));};
+function showSug(inp){
+  const m=cur();PS.q=inp.value;PS.list=sugMatches(PS.q,m);PS.i=0;
+  let box=document.getElementById('psug');
+  if(!PS.q.trim()){box?.remove();return;}
+  if(!box){box=document.createElement('div');box.id='psug';box.className='psug';box.setAttribute('role','listbox');app.appendChild(box);}
+  const r=inp.closest('.addp').getBoundingClientRect(),ar=app.getBoundingClientRect();
+  box.style.left=Math.min(r.left,ar.right-310)+'px';box.style.top=(r.bottom+4)+'px';
+  const exact=RUBRICA.some(n=>n.toLowerCase()===PS.q.trim().toLowerCase());
+  box.innerHTML=PS.list.map((n,i)=>`<button class="${i===PS.i?'on':''}" data-pick="${esc(n)}" role="option"><span class="av" style="background:${colorOf(n)}">${ini(n)}</span><b>${hlt(n,PS.q)}</b><small>${[hlt(azOf(n),PS.q),mailOf(n)?hlt(mailOf(n),PS.q):'<i>senza email</i>'].filter(Boolean).join(' · ')}</small></button>`).join('')
+    +(PS.list.length?'':'<div class="none">Nessun altro in rubrica con queste lettere.</div>')
+    +(exact?'':`<button class="pnewb ${PS.list.length?'':'on'}" data-pnew="${esc(PS.q.trim())}"><span class="ico">${ic('plus','sm')}</span><b>Nuova persona «${esc(PS.q.trim())}»</b><small>Aggiungi email e azienda: resta in rubrica</small></button>`);
+  if(!PS.list.length)PS.i=-1;
+}
+function hideSug(){document.getElementById('psug')?.remove();}
+function pickPerson(n){const m=cur();if(!m.people.some(p=>p.n===n))m.people.push({n});hideSug();refreshMeta();const i=document.getElementById('addp');if(i){i.value='';i.focus();}toast(`${n} aggiunto alla riunione${mailOf(n)?'':' · senza email'}`);}
+// form persona: nuova (anche dal +) o modifica (tocco sul partecipante o riga della rubrica)
+const PF={mode:'new',name:'',idx:null,from:null};
+function openPerson(mode,name,idx,from){PF.mode=mode;PF.name=name||'';PF.idx=idx;PF.from=from||null;hideSug();readEditor();S.dlg='person';render();setTimeout(()=>{const f=document.getElementById(mode==='new'&&!name?'pfN':mode==='new'?'pfE':'pfE');f?.focus();},30);}
+function personHtml(){
+  const m=cur();const isNew=PF.mode==='new';const n=PF.name;const inMeet=PF.idx!=null;const p=inMeet?m.people[PF.idx]:null;
+  return `<div class="scrim" data-scrim><form class="dlg pdlg" id="pform" role="dialog" aria-label="${isNew?'Nuova persona':'Persona'}" autocomplete="off">
+    <h2>${isNew?ic('plus'):`<span class="av" style="background:${colorOf(n)};width:30px;height:30px;margin:0;border:0;flex:none">${ini(n)}</span>`}<span>${isNew?'Nuova persona':esc(n)}</span><button type="button" class="ib" data-closedlg aria-label="Chiudi">✕</button></h2>
+    <label class="fld"><span>Nome e cognome *</span><input id="pfN" value="${esc(n)}" placeholder="es. Marta Bianchi" required></label>
+    <label class="fld"><span>Email</span><input id="pfE" type="email" value="${esc(isNew?'':mailOf(n))}" placeholder="facoltativa, serve per il report"><em>Senza email la persona non riceve il report.</em></label>
+    <label class="fld"><span>Azienda</span><input id="pfA" list="aziende" value="${esc(isNew?'':azOf(n))}" placeholder="facoltativa"></label>
+    <datalist id="aziende">${companies().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+    ${p&&p.n!=='Io'?`<label class="chk"><input type="checkbox" id="pfAbs" ${p.absent?'checked':''}> Assente a questa riunione</label>`:''}
+    ${!isNew?`<p class="pempty" style="padding:0">In rubrica · compare in ${meetingsOf(n)} ${meetingsOf(n)===1?'riunione':'riunioni'}. Le modifiche valgono per tutte.</p>`:'<p class="pempty" style="padding:0">Resta salvata (cifrata) in rubrica: la prossima volta basta scrivere le prime lettere del nome, dell’azienda o dell’email.</p>'}
+    <div class="row">${p&&p.n!=='Io'?`<button type="button" class="btn ghost danger" data-prm="${PF.idx}">${ic('trash','sm')}Togli dalla riunione</button>`:''}${PF.from==='rubrica'&&!isNew?`<button type="button" class="btn ghost danger" data-pdel>${ic('trash','sm')}Elimina dalla rubrica</button>`:''}<span class="sp"></span>
+      <button type="button" class="btn ghost" data-closedlg>Annulla</button><button type="submit" class="btn pri">${isNew?(PF.from==='rubrica'?'Salva in rubrica':'Aggiungi alla riunione'):'Salva'}</button></div>
+  </form></div>`;
+}
+function submitPerson(){
+  const m=cur();const N=document.getElementById('pfN'),E=document.getElementById('pfE'),A=document.getElementById('pfA');
+  const n=N.value.trim();if(!n){N.classList.add('bad');N.focus();return;}
+  if(E.value.trim()&&!okMail(E.value.trim())){E.classList.add('bad');E.focus();toast('Email non valida');return;}
+  const dup=RUBRICA.find(x=>x.toLowerCase()===n.toLowerCase()&&x!==(PF.mode==='edit'?PF.name:null));
+  if(dup&&PF.mode==='new'){ // già in rubrica: completa i dati mancanti e aggiungila
+    if(E.value.trim())EMAIL[dup]=E.value.trim();if(A.value.trim())AZ[dup]=A.value.trim();
+    if(PF.from!=='rubrica'&&!m.people.some(p=>p.n===dup))m.people.push({n:dup});
+    S.dlg=PF.from==='rubrica'?'rubrica':null;render();toast(`${dup} era già in rubrica: dati aggiornati`);return;}
+  const nn=savePerson(PF.mode==='edit'?PF.name:null,n,E.value,A.value);
+  const abs=document.getElementById('pfAbs');if(abs&&PF.idx!=null)m.people[PF.idx].absent=abs.checked;
+  if(PF.mode==='new'&&PF.from!=='rubrica'&&!m.people.some(p=>p.n===nn))m.people.push({n:nn});
+  S.dlg=PF.from==='rubrica'?'rubrica':null;render();
+  toast(PF.mode==='new'?(PF.from==='rubrica'?`${nn} salvato in rubrica`:`${nn} aggiunto alla riunione e alla rubrica`):`${nn} aggiornato`);
+}
+// rubrica completa (dal pulsante «Persone» nell'elenco)
+const RB={q:''};
+function rubricaHtml(){
+  const k=RB.q.trim().toLowerCase();
+  const rows=RUBRICA.filter(n=>n!=='Io').filter(n=>!k||[n,azOf(n),mailOf(n)].join(' ').toLowerCase().includes(k)).sort((a,b)=>a.localeCompare(b,'it'));
+  return `<div class="scrim" data-scrim><div class="dlg rbdlg" role="dialog" aria-label="Rubrica">
+    <h2>${ic('users')}<span>Persone in rubrica · ${RUBRICA.length-1}</span><button class="ib" data-closedlg aria-label="Chiudi">✕</button></h2>
+    <div style="display:flex;gap:8px;align-items:center"><label class="searchbox" style="margin:0;flex:1">${ic('search','sm')}<input id="rbq" placeholder="Cerca per nome, azienda o email" value="${esc(RB.q)}" autocomplete="off"></label><button class="btn pri" data-rbnew>${ic('plus','sm')}Nuova persona</button></div>
+    <div class="rbtab"><table><tr><th>Nome</th><th>Azienda</th><th class="hide-ph">Email</th><th class="hide-ph">Riunioni</th></tr>
+      ${rows.map(n=>`<tr data-pedit="${esc(n)}"><td class="nm"><span class="av" style="background:${colorOf(n)}">${ini(n)}</span>${hlt(n,RB.q)}</td><td>${azOf(n)?hlt(azOf(n),RB.q):'<span class="mut">—</span>'}</td><td class="hide-ph">${mailOf(n)?hlt(mailOf(n),RB.q):'<span class="mut">senza email</span>'}</td><td class="hide-ph mut">${meetingsOf(n)}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Nessuno trovato.</td></tr>'}
+    </table></div>
+    <div class="row"><span class="pempty" style="flex:1;padding:0">Le persone entrano in rubrica quando le aggiungi a una riunione o come responsabili. Tocca una riga per modificarla.</span><button class="btn ghost" data-closedlg>Chiudi</button></div>
+  </div></div>`;
+}
 function addPerson(v){
   v=(v||'').trim();if(!v)return;const m=cur();
-  if(!m.people.some(p=>p.n.toLowerCase()===v.toLowerCase()))m.people.push({n:v});
-  if(!RUBRICA.includes(v))RUBRICA.push(v);
-  refreshMeta();document.getElementById('addp')?.focus();
+  if(PS.i>=0&&PS.list[PS.i]){pickPerson(PS.list[PS.i]);return;}
+  const ex=RUBRICA.find(n=>n.toLowerCase()===v.toLowerCase());
+  if(ex){pickPerson(ex);return;}
+  openPerson('new',v,null,'meet');
 }
 function newMeeting(){
   readEditor();
