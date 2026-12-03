@@ -13,6 +13,7 @@ import { uuid } from './crypto.js';
 import { sectionOf, groupOf, pathOf, levelOf, treeKids, nextSortIn, ancestors, notebooks } from './struct.js';
 import { create as createNode, moveDialog } from './ntree.js';
 import { tc } from './tagcolor.js';
+import { allTagCounts, withTag } from './tags.js';
 
 const COLORS = [1, 2, 3, 4, 5, 6];
 export const secColor = s => `var(--s${Math.min(6, Math.max(1, parseInt(s && s.d && s.d.color, 10) || 3))})`;
@@ -20,12 +21,8 @@ const title = it => (it && it.d && it.d.title) || 'Senza titolo';
 
 // ---------- struttura (vedi struct.js) ----------
 export { sectionOf, groupOf, pathOf, notebooks, nbOf } from './struct.js';
-export function allTags() {
-  const m = new Map();
-  for (const p of store.all('page')) for (const t of tagsIn(p.d.md)) m.set(t, (m.get(t) || 0) + 1);
-  for (const t of store.all('task')) for (const x of taskTagsOf(t.d)) m.set(x, (m.get(x) || 0) + 1);
-  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'it'));
-}
+/** Tag in uso ovunque (Diario, Attività, Progetti, Riunioni). */
+export const allTags = allTagCounts;
 export function colorPicker(cur) {
   return `<label class="flab">Colore</label><div class="colors" role="radiogroup">${COLORS.map(c => `<button type="button" data-color="${c}" style="background:var(--s${c})" role="radio" aria-checked="${c === cur}" aria-label="Colore ${c}"></button>`).join('')}</div>`;
 }
@@ -85,13 +82,17 @@ export function renderList(el) {
     let name;
     if (cur === 'v:fav') { name = 'Preferiti'; pages = store.all('page').filter(p => p.d.fav).sort((a, b) => title(a).localeCompare(title(b), 'it')); }
     else if (cur === 'v:recent') { name = 'Recenti'; pages = (st.recents || []).map(id => store.get(id)).filter(p => p && store.alive(p) && p.kind === 'page'); }
-    else { const t = cur.slice(4); name = '#' + t; pages = store.all('page').filter(p => tagsIn(p.d.md).includes(t)); }
-    head = `<div class="head" style="padding-top:12px"><div class="grow"><div class="crumb">Diario ›</div><h2 class="big">${esc(name)}</h2><div class="meta">${pages.length} ${pages.length === 1 ? 'pagina' : 'pagine'}</div></div><button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi pagine" title="Nascondi elenco delle pagine">${ic('panel')}</button></div>`;
-    body = pages.length ? pages.map(p => pageRow(p, 0, { path: true })).join('') : `<div class="empty"><b>Niente qui</b>${cur === 'v:fav' ? 'Tocca la stella in una pagina per aggiungerla ai preferiti.' : cur === 'v:recent' ? 'Le pagine che apri compaiono qui.' : ''}</div>`;
+    else { const t = cur.slice(4); name = '#' + t; pages = withTag(t).pages; }
+    const isTag = String(cur).startsWith('tag:');
+    const W = isTag ? withTag(cur.slice(4)) : null;
+    const tot = W ? W.pages.length + W.tasks.length + W.projs.length + W.meets.length : 0;
+    head = `<div class="head" style="padding-top:12px"><div class="grow"><div class="crumb">${isTag ? 'Tag in tutte le funzioni ›' : 'Diario ›'}</div><h2 class="big">${isTag ? `<span class="chip tag big"${tc(cur.slice(4))}>${esc(name)}</span>` : esc(name)}</h2><div class="meta">${isTag ? [[W.pages.length, 'pagina', 'pagine'], [W.tasks.length, 'attività', 'attività'], [W.projs.length, 'progetto', 'progetti'], [W.meets.length, 'riunione', 'riunioni']].filter(x => x[0]).map(([n, a, b]) => n + ' ' + (n === 1 ? a : b)).join(' · ') || 'Nessun elemento' : `${pages.length} ${pages.length === 1 ? 'pagina' : 'pagine'}`}</div></div><button class="ib" data-only="desk" data-fold="list" aria-label="Nascondi pagine" title="Nascondi elenco delle pagine">${ic('panel')}</button></div>`;
+    body = (isTag && pages.length ? '<div class="rhead">Pagine</div>' : '') + (pages.length || tot ? pages.map(p => pageRow(p, 0, { path: true })).join('') : `<div class="empty"><b>Niente qui</b>${cur === 'v:fav' ? 'Tocca la stella in una pagina per aggiungerla ai preferiti.' : cur === 'v:recent' ? 'Le pagine che apri compaiono qui.' : 'Nessun elemento ha più questo tag.'}</div>`);
     if (String(cur).startsWith('tag:')) {
-      const t = cur.slice(4);
-      const ts = store.all('task').filter(x => taskTagsOf(x.d).includes(t));
-      if (ts.length) body += `<div class="rhead">Attività</div>` + ts.map(x => `<div class="page-row" data-a="open-task" data-id="${x.id}"><div class="pg"><div class="pt">${ic('tasks', 'sm')}${esc(title(x))}</div></div></div>`).join('');
+      const ts = W.tasks;
+      if (ts.length) body += `<div class="rhead">Attività</div>` + ts.map(x => `<div class="page-row" data-a="open-task" data-id="${x.id}"><div class="pg"><div class="pt">${ic(x.completed ? 'check' : 'tasks', 'sm')}${esc(title(x))}</div>${x.completed ? '<div class="path">completata</div>' : ''}</div></div>`).join('');
+      if (W.projs.length) body += `<div class="rhead">Progetti</div>` + W.projs.map(x => `<div class="page-row" data-a="open-proj" data-id="${x.id}"><div class="pg"><div class="pt">${ic('proj', 'sm')}${esc(title(x))}</div>${x.d.desc ? `<div class="ps">${esc(String(x.d.desc).slice(0, 140))}</div>` : ''}</div></div>`).join('');
+      if (W.meets.length) body += `<div class="rhead">Riunioni</div>` + W.meets.map(x => `<div class="page-row" data-a="open-meet" data-id="${x.id}"><div class="pg"><div class="pt">${ic('meet', 'sm')}${esc((x.d && x.d.title) || 'Riunione senza oggetto')}</div><div class="path">${esc(new Date(x.d.start || x.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }))}${x.d.place ? ' · ' + esc(x.d.place) : ''}</div></div><div class="pd">${esc(fmtShort(x.d.start || x.created_at))}</div></div>`).join('');
     }
   } else if (cur === 'v:trash') {
     const items = trashItems();
@@ -135,6 +136,8 @@ function bindList(el) {
     switch (b.dataset.a) {
       case 'open': app.go({ view: 'notes', page: id, from: null }); break;
       case 'open-task': app.go({ view: 'tasks', task: id }); break;
+      case 'open-proj': app.go({ view: 'projects', proj: id, from: null }); break;
+      case 'open-meet': app.go({ view: 'meetings', meet: id, from: null }); break;
       case 'totree': app.go({ section: null, page: null }); break;
       case 'search': app.go({ view: 'search' }); break;
       case 'lock': app.lock(); break;

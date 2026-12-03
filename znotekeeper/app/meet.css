@@ -280,3 +280,12 @@
 .app:not(.desk) .mbtab .mbe{display:none}
 .app:not(.desk) .mbtab .mbsm{display:block}
 .app:not(.desk) .sheet.mbookw{height:88%;display:flex;flex-direction:column}
+/* 2.3.0: tag comuni a tutte le funzioni */
+.mrow .mtg{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.mrow .mtg .chip{font-size:11px;padding:1px 7px}
+.mtagbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:2px 12px 8px}
+.mtagbar .chip{font-size:12px;padding:3px 9px}
+.mtagbar .linkbtn{font-size:12px}
+.mtags{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 12px;border-top:1px solid var(--line)}
+.mtags .lab{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12.5px;margin-right:4px}
+.mtags .chip{cursor:pointer}

@@ -65,7 +65,7 @@ function quickHTML() {
   const tags = allTags().length;
   const tn = trashItems().length;
   const q = (v, i, l, n) => `<button type="button" class="ntq" data-a="quick" data-v="${v}" aria-current="${cur === v || (v === 'tags' && String(cur).startsWith('tag:'))}">${ic(i, 'sm')}<span>${l}</span>${n ? `<small>${n}</small>` : ''}</button>`;
-  return q('v:fav', 'star', 'Preferiti') + q('v:recent', 'clock', 'Recenti') + (tags ? q('tags', 'tag', 'Etichette', tags) : '') + q('v:trash', 'trash', 'Cestino', tn);
+  return q('v:fav', 'star', 'Preferiti') + q('v:recent', 'clock', 'Recenti') + (tags ? q('tags', 'tag', 'Tag', tags) : '') + q('v:trash', 'trash', 'Cestino', tn);
 }
 function rowsHTML() {
   const rows = visible();
@@ -293,7 +293,7 @@ function bind(el) {
     if (a === 'quick') {
       const v = b.dataset.v;
       if (v === 'tags') {
-        const t = await choose('Etichette', allTags().map(([k, n]) => ({ label: '#' + k, hint: `${n} elementi`, value: k, icon: 'tag' })), { text: 'Scrivi #parola nel testo di una pagina o di un\'attività per etichettarla.' });
+        const t = await choose('Tag', allTags().map(([k, n]) => ({ label: '#' + k, hint: `${n} elementi`, value: k, icon: 'tag' })), { text: 'I tag sono comuni a Diario, Attività, Progetti e Riunioni: scrivi #parola nel testo per etichettare. Scegline uno per vedere tutto ciò che lo usa.' });
         if (t) app.go({ view: 'notes', section: 'tag:' + t, page: null, node: null });
         return;
       }

@@ -7,6 +7,7 @@ import { mdText, hasDrawing } from './md.js';
 import { pathOf, sectionOf } from './notes.js';
 import { searchResults as projResults } from './projects.js';
 import { searchResults as meetResults } from './meet.js';
+import { tagsOf } from './tags.js';
 
 const Q = { q: '', type: 'all', where: '', period: '0', draw: false };
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -30,7 +31,11 @@ function snippet(text, terms) {
 }
 
 function results() {
-  const terms = norm(Q.q).split(/\s+/).filter(Boolean);
+  const all = norm(Q.q).split(/\s+/).filter(Boolean);
+  // «#abc» cerca i tag (comuni a tutte le funzioni) che iniziano per abc; le altre parole nel testo.
+  const tagT = all.filter(t => t.length > 1 && t.startsWith('#')).map(t => t.slice(1));
+  const terms = all.filter(t => !(t.length > 1 && t.startsWith('#')));
+  const okTag = it => !tagT.length || (() => { const ts = tagsOf(it).map(norm); return tagT.every(t => ts.some(x => x.startsWith(t))); })();
   const since = +Q.period ? Date.now() - +Q.period * 864e5 : 0;
   const okTime = it => !since || new Date(it.updated_at).getTime() >= since;
   const match = (txt) => terms.every(t => txt.includes(t));
@@ -44,6 +49,7 @@ function results() {
       const body = mdText(p.d.md);
       const hay = norm((p.d.title || '') + ' ' + body);
       if (terms.length && !match(hay)) continue;
+      if (!okTag(p)) continue;
       pages.push({ p, body, score: terms.length ? terms.filter(t => norm(p.d.title).includes(t)).length : 0 });
     }
   }
@@ -58,20 +64,21 @@ function results() {
       const body = mdText(t.d.notes);
       const hay = norm((t.d.title || '') + ' ' + body + ' ' + (t.d.tags || []).map(x => '#' + x).join(' '));
       if (terms.length && !match(hay)) continue;
+      if (!okTag(t)) continue;
       tasks.push({ t, l, body });
     }
   }
   pages.sort((a, b) => b.score - a.score || (b.p.updated_at || '').localeCompare(a.p.updated_at || ''));
   tasks.sort((a, b) => Number(a.t.completed) - Number(b.t.completed) || (b.t.updated_at || '').localeCompare(a.t.updated_at || ''));
   // Progetti: solo con «Tutto» o «Solo progetti» e senza filtri di sezione o lista.
-  const projs = (Q.type === 'all' || Q.type === 'projects') && !Q.where && !Q.draw ? projResults(terms).filter(okTime) : [];
-  const meets = (Q.type === 'all' || Q.type === 'meetings') && !Q.where && !Q.draw ? meetResults(terms).filter(okTime) : [];
-  return { pages, tasks, projs, meets, terms };
+  const projs = (Q.type === 'all' || Q.type === 'projects') && !Q.where && !Q.draw ? projResults(terms).filter(p => okTime(p) && okTag(p)) : [];
+  const meets = (Q.type === 'all' || Q.type === 'meetings') && !Q.where && !Q.draw ? meetResults(terms).filter(m => okTime(m) && okTag(m)) : [];
+  return { pages, tasks, projs, meets, terms: [...terms, ...tagT.map(t => '#' + t)] };
 }
 
 function resultsHTML() {
   const active = Q.q.trim() || Q.where || Q.draw || +Q.period;
-  if (!active) return `<div class="empty"><b>Cerca nelle tue note</b>La ricerca avviene su questo dispositivo, sui dati già decifrati: il sito non vede cosa cerchi.</div>`;
+  if (!active) return `<div class="empty"><b>Cerca nelle tue note</b>Scrivi #tag per trovare pagine, attività, progetti e riunioni con quel tag. La ricerca avviene su questo dispositivo, sui dati già decifrati: il sito non vede cosa cerchi.</div>`;
   const { pages, tasks, projs, meets, terms } = results();
   if (!pages.length && !tasks.length && !projs.length && !meets.length) return `<div class="empty"><b>Nessun risultato</b>Prova con meno parole o togli i filtri.</div>`;
   let h = '';
@@ -88,11 +95,12 @@ function resultsHTML() {
   if (projs.length) h += `<div class="rhead">Progetti · ${projs.length}</div>` + projs.slice(0, 200).map(p => `
     <div class="page-row" data-a="proj" data-id="${p.id}"><div class="pg">
       <div class="pt">${ic('proj', 'sm')}${hl(p.d.title || 'Senza titolo', terms)}</div>
-      <div class="path">${esc((p.d.tags || []).map(t => '#' + t).join(' · '))}</div>
+      <div class="path">${esc(tagsOf(p).map(t => '#' + t).join(' · '))}</div>
       ${p.d.desc ? `<div class="ps">${hl(snippet(p.d.desc, terms), terms)}</div>` : ''}</div><div class="pd">${esc(fmtShort(p.updated_at))}</div></div>`).join('');
   if (meets.length) h += `<div class="rhead">Riunioni · ${meets.length}</div>` + meets.slice(0, 200).map(m => `
     <div class="page-row" data-a="meet" data-id="${m.id}"><div class="pg">
       <div class="pt">${ic('meet', 'sm')}${hl(m.d.title || 'Riunione senza oggetto', terms)}</div>
+      ${tagsOf(m).length ? `<div class="path">${esc(tagsOf(m).map(t => '#' + t).join(' · '))}</div>` : ''}
       <div class="path">${esc([new Date(m.d.start || m.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }), m.d.place, (m.d.people || []).map(p => p.n).join(', ')].filter(Boolean).join(' · '))}</div>
       ${m.d.md ? `<div class="ps">${hl(snippet(mdText(m.d.md), terms), terms)}</div>` : ''}</div></div>`).join('');
   return h;
@@ -105,7 +113,7 @@ export function render(el) {
   const lists = store.all('list').sort(store.bySort);
   el.innerHTML = `
     <div class="topbar"><div class="grow" style="padding-left:10px"><div class="apptitle">Cerca</div></div></div>
-    <label class="searchbox">${ic('search')}<input id="q" type="search" placeholder="Cerca in pagine, attività e progetti" value="${esc(Q.q)}" aria-label="Cerca" autocomplete="off"></label>
+    <label class="searchbox">${ic('search')}<input id="q" type="search" placeholder="Cerca in pagine, attività, progetti e riunioni (#tag per i tag)" value="${esc(Q.q)}" aria-label="Cerca" autocomplete="off"></label>
     <div class="filters">
       <select id="fType" aria-label="Tipo"><option value="all">Tutto</option><option value="pages">Solo pagine</option><option value="tasks">Solo attività</option><option value="projects">Solo progetti</option><option value="meetings">Solo riunioni</option></select>
       <select id="fWhere" aria-label="Dove"><option value="">Ovunque</option>${secs.length ? `<optgroup label="Sezioni">${secs.map(s => `<option value="s:${s.id}">${esc(s.d.title)}</option>`).join('')}</optgroup>` : ''}${lists.length ? `<optgroup label="Liste">${lists.map(l => `<option value="l:${l.id}">${esc(l.d.title)}</option>`).join('')}</optgroup>` : ''}</select>

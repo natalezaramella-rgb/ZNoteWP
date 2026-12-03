@@ -12,7 +12,7 @@ import { uuid } from './crypto.js';
 import { drawFor, openRef } from './notes.js';
 import { attsHTML, attClick, bindDropZone } from './attach.js';
 import { tc, pickTagColor, manageTagColors, PALETTE, colorCss } from './tagcolor.js';
-import { taskTagCounts } from './tasks.js';
+import { allTagCounts, projTagsOf } from './tags.js';
 
 // ---------- dati ----------
 const TYPES = { testo: 'Testo', numero: 'Numero', data: 'Data', link: 'Link', scelta: 'Scelta', gruppo: 'Gruppo (solo titolo)' };
@@ -92,10 +92,10 @@ function fieldText(f, v) {
 }
 const safeUrl = v => { const s = String(v || '').trim(); if (!s) return ''; const u = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s; return /^https?:\/\//i.test(u) ? u : ''; };
 
-const allTags = () => { const m = new Map(tagCounts()); for (const [t, n] of taskTagCounts({ all: true })) m.set(t, (m.get(t) || 0) + n); return [...m]; };
+const allTags = allTagCounts;
 export function tagCounts() {
   const m = new Map();
-  for (const p of projects()) for (const t of p.d.tags || []) m.set(t, (m.get(t) || 0) + 1);
+  for (const p of projects()) for (const t of projTagsOf(p)) m.set(t, (m.get(t) || 0) + 1);
   return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
@@ -105,10 +105,10 @@ const filtering = () => !!(F.q.trim() || F.tags.length || Object.values(F.ff).so
 function hay(p) {
   const f = p.d.f || {};
   const ns = notesOf(p.id).map(n => (n.d.t || '') + ' ' + mdText(n.d.md || '')).join(' ');
-  return norm([p.d.title, p.d.desc, ...(p.d.tags || []).map(t => '#' + t), ...Object.values(f), ns].join(' '));
+  return norm([p.d.title, p.d.desc, ...projTagsOf(p).map(t => '#' + t), ...Object.values(f), ns].join(' '));
 }
 function match(p) {
-  if (F.tags.length && !F.tags.every(t => (p.d.tags || []).includes(t))) return false;
+  if (F.tags.length) { const pt = projTagsOf(p); if (!F.tags.every(t => pt.includes(t))) return false; }
   const fs = fields();
   for (const [k, v] of Object.entries(F.ff)) {
     if (!v) continue;
@@ -122,7 +122,7 @@ function match(p) {
   const q = norm(F.q).trim();
   if (!q) return true;
   const h = hay(p);
-  return q.split(/\s+/).every(t => t.startsWith('#') ? (p.d.tags || []).some(x => x.startsWith(t.slice(1))) : h.includes(t));
+  return q.split(/\s+/).every(t => t.startsWith('#') ? projTagsOf(p).some(x => norm(x).startsWith(t.slice(1))) : h.includes(t));
 }
 function setF(patch) { Object.assign(F, patch); app.render(); }
 
@@ -139,7 +139,7 @@ function setView(v) {
 // ---------- colonna dell'elenco (PC) / schermata principale (telefono) ----------
 function activeHTML() {
   const fs = fields();
-  const out = F.tags.map(t => `<button class="chip tag on" data-a="untag" data-tag="${esc(t)}"${tc(t)}>#${esc(t)} ${ic('close')}</button>`);
+  const out = F.tags.map(t => `<button class="chip tag on" data-a="untag" data-tag="${esc(t)}"${tc(t)}>#${esc(t)} ${ic('close')}</button><button class="linkbtn" data-tagall="${esc(t)}" title="Pagine, attività, progetti e riunioni con #${esc(t)}">Vedi ovunque</button>`);
   for (const [k, v] of Object.entries(F.ff)) {
     if (!v) continue;
     const n = (fs.find(f => f.id === k) || {}).name;
@@ -167,7 +167,7 @@ function rowHTML(p) {
   return `<button class="prow ${sel}" data-a="open" data-id="${p.id}">
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${chipFor(lf, st)}</span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
-    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
+    ${projTagsOf(p).length ? `<span class="pm">${projTagsOf(p).map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
   </button>`;
 }
 
@@ -289,7 +289,7 @@ function cardHTML(p, lf) {
     <span class="handle pgrab" data-a="drag" aria-label="Trascina per cambiare ${esc(lf.name.toLowerCase())}">${ic('drag')}</span>
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span></span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
-    ${(p.d.tags || []).length ? `<span class="pm">${p.d.tags.map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
+    ${projTagsOf(p).length ? `<span class="pm">${projTagsOf(p).map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
     <span class="pfoot">${n.length ? `<span title="Note e idee">${ic('bulb', 'sm')}${n.length}</span>` : ''}${extra.map(x => `<span title="${esc(x.name)}">${esc(fieldText(x, f[x.id]))}</span>`).join('')}</span>
   </div>`;
 }
@@ -836,7 +836,7 @@ export function renderDetail(el, id) {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); }
     if (e.key === 'Backspace' && !tagIn.value && store.canWrite()) { const tg = store.get(id).d.tags || []; if (tg.length) store.update(id, d => { d.tags = tg.slice(0, -1); }); }
   });
-  tagIn.addEventListener('change', () => { if (tagIn.value && tagCounts().some(([x]) => x === normTag(tagIn.value))) addTag(); });
+  tagIn.addEventListener('change', () => { if (tagIn.value && allTagCounts().some(([x]) => x === normTag(tagIn.value))) addTag(); });
   tagIn.addEventListener('blur', addTag);
   $('#pNewNote', el).addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
@@ -911,8 +911,9 @@ function updateDetail(p) {
   }
   const pr = $('#pProps', el);
   if (!pr.contains(document.activeElement)) pr.innerHTML = propsHTML(p);
-  $('#pTagChips', el).innerHTML = (d.tags || []).map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Tocca per il colore"${tc(x)}>#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('');
-  $('#pTagList', el).innerHTML = tagCounts().filter(([x]) => !(d.tags || []).includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
+  $('#pTagChips', el).innerHTML = (d.tags || []).map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Tocca per il colore"${tc(x)}>#${esc(x)}<button class="needs-net" data-a="tag-rm" data-tag="${esc(x)}" aria-label="Togli il tag ${esc(x)}">${ic('close')}</button></span>`).join('')
+    + projTagsOf(p).filter(x => !(d.tags || []).includes(x)).map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Dal testo del progetto · tocca per il colore"${tc(x)}>#${esc(x)}</span>`).join('');
+  $('#pTagList', el).innerHTML = allTagCounts().filter(([x]) => !(d.tags || []).includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
   const ns = notesOf(p.id);
   $('#pNCount', el).textContent = ns.length || '';
   // Le note si ridisegnano solo se cambia qualcosa di visibile e non stai scrivendo in una di loro.
