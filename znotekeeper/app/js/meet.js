@@ -1051,7 +1051,7 @@ function mailHTML(m, n) {
   const notes = RP.notes ? notesMailHTML(d.md) : '';
   const nA = myA.length, nD = myD.length, tot = nA + nD, my = n === ME;
   const what = [nA ? (nA === 1 ? (my ? 'la mia azione' : 'la tua azione') : `${my ? 'le mie' : 'le tue'} ${nA} azioni`) : '', nD ? (nD === 1 ? (nA ? 'la decisione' : (my ? 'la decisione di cui sono responsabile' : 'la decisione di cui sei responsabile')) : `${nA ? 'le' : (my ? 'le mie' : 'le tue')} ${nD} decisioni`) : ''].filter(Boolean).join(' e ');
-  const hint = tot ? `<p style="margin:0 0 10px">${cap(what)} ${tot === 1 ? 'è evidenziata' : 'sono evidenziate'} <span style="background:#FFF1A8;border-left:4px solid #F2B700;padding:0 6px;font-weight:600">in giallo</span> nelle tabelle qui sotto.</p>` : '';
+  const hint = tot ? `<p style="margin:0 0 10px">${cap(what)} ${tot === 1 ? 'è evidenziata' : 'sono evidenziate'} <span style="background:#FFF1A8;border-left:4px solid #F2B700;padding:0 6px;font-weight:600">in giallo</span> nelle tabelle qui sotto (le azioni sono in fondo, dopo gli appunti).</p>` : '';
   return `<div style="${st(T)}">
   <p style="margin:0 0 10px">${n === ME ? 'Copia del report inviato ai partecipanti e ai responsabili.' : `Ciao ${esc(first)},`}</p>
   ${n === ME ? '' : `<p style="margin:0 0 10px">${isP ? 'grazie per la partecipazione. Ecco' : 'ti scrivo perché nella riunione qui sotto ti sono state assegnate delle attività. Ecco'} il riepilogo di «${esc(title(m))}».</p>`}
@@ -1061,9 +1061,9 @@ function mailHTML(m, n) {
     ${kv('Presenti', esc((d.people || []).filter(p => !p.absent).map(p => p.n === ME ? orgName() : p.n).join(', ')))}${(d.people || []).some(p => p.absent) ? kv('Assenti', esc(d.people.filter(p => p.absent).map(p => p.n).join(', '))) : ''}</table>
   <div style="${H}">Decisioni</div>
   ${(d.dec || []).length ? `<table style="border-collapse:collapse;width:100%;font-size:14px;color:#1B1C1F"><tr><th style="${th};border-left:5px solid transparent">#</th><th style="${th}">Decisione</th><th style="${th}">Responsabili</th></tr>${d.dec.map((x, i) => { const me = (x.resp || []).includes(n); return `<tr><td style="${td0(me)}">${i + 1}</td><td style="${td(me)}">${esc(x.t)}${tuo(me)}${det(x)}</td><td style="${td(me)}">${esc(names(x.resp))}</td></tr>`; }).join('')}</table>` : '<p style="margin:0;color:#7A7B80">Nessuna decisione.</p>'}
+  ${notes ? `<div style="${H}">Appunti</div><div style="font-size:13.5px">${notes}</div>` : ''}
   <div style="${H}">Azioni</div>
   ${(d.act || []).length ? `<table style="border-collapse:collapse;width:100%;font-size:14px;color:#1B1C1F"><tr><th style="${th};border-left:5px solid transparent">Azione</th><th style="${th}">Responsabili</th><th style="${th}">Data obiettivo</th></tr>${d.act.map(a => { const me = (a.resp || []).includes(n); return `<tr><td style="${td0(me)}">${esc(a.t)}${actDone(a) ? ' <i>(fatta)</i>' : ''}${tuo(me)}${det(a)}</td><td style="${td(me)}">${esc(names(a.resp))}</td><td style="${td(me)};white-space:nowrap">${esc(fdate(a.due))}</td></tr>`; }).join('')}</table>` : '<p style="margin:0;color:#7A7B80">Nessuna azione.</p>'}
-  ${notes ? `<div style="${H}">Appunti</div><div style="font-size:13.5px">${notes}</div>` : ''}
   <p style="margin:24px 0 0;padding-top:10px;border-top:1px solid #EDEDEF;font-size:12px;color:#8A8B90">Per correzioni rispondi a questa email: arriva a chi ha organizzato la riunione.<br>Inviato con ZNoteKeeper.</p>
 </div>`;
 }
