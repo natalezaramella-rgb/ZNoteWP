@@ -228,6 +228,54 @@ function startPolling() {
 window.addEventListener('online', () => { if (S.space) store.sync().then(ok => { if (ok && S.inbox) importInbox(); }).catch(() => {}); });
 window.addEventListener('focus', () => { if (S.space && !S.syncing) store.sync().catch(() => {}); });
 
+// ---------- Kanban scorrevoli a destra/sinistra su PC ----------
+// Rotella (anche senza Maiusc), trascinamento sullo sfondo e barra sottile.
+const HSCROLL = '.board, .pxboard';
+function canScrollY(el, dy) {
+  const st = getComputedStyle(el);
+  if (!/(auto|scroll)/.test(st.overflowY) || el.scrollHeight <= el.clientHeight + 1) return false;
+  return dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0;
+}
+document.addEventListener('wheel', e => {
+  if (!app.desk || e.ctrlKey || e.defaultPrevented || !e.target.closest) return;
+  const b = e.target.closest(HSCROLL);
+  if (!b || b.scrollWidth <= b.clientWidth + 1) return;
+  if (e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return; // trackpad e Maiusc+rotella: già nativi
+  const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? b.clientWidth : 1);
+  // Se sotto il puntatore c'è una colonna che scorre in verticale, scorre lei.
+  for (let n = e.target; n && n !== b; n = n.parentElement) if (canScrollY(n, dy)) return;
+  // Il Kanban delle azioni sta dentro una pagina che scorre: lì la rotella resta alla pagina.
+  if (b.classList.contains('pxboard')) return;
+  const max = b.scrollWidth - b.clientWidth;
+  if ((dy > 0 && b.scrollLeft >= max - 1) || (dy < 0 && b.scrollLeft <= 0)) return;
+  e.preventDefault();
+  b.scrollLeft += dy;
+}, { passive: false });
+let hDrag = null;
+document.addEventListener('pointerdown', e => {
+  if (!app.desk || e.pointerType !== 'mouse' || e.button !== 0 || !e.target.closest) return;
+  const b = e.target.closest(HSCROLL);
+  if (!b || b.scrollWidth <= b.clientWidth + 1) return;
+  // Solo sullo sfondo: non su schede, intestazioni (si trascinano) o comandi.
+  if (e.target.closest('.task,.pcard,.pxcard,.lane-h,.pxlane header,button,a,input,select,textarea,label,[contenteditable],[draggable=true],[data-a]')) return;
+  hDrag = { b, x: e.clientX, left: b.scrollLeft, moved: false, pid: e.pointerId };
+});
+document.addEventListener('pointermove', e => {
+  if (!hDrag || e.pointerId !== hDrag.pid) return;
+  const dx = e.clientX - hDrag.x;
+  if (!hDrag.moved) { if (Math.abs(dx) < 5) return; hDrag.moved = true; hDrag.b.classList.add('hgrab'); window.getSelection()?.removeAllRanges(); }
+  e.preventDefault();
+  hDrag.b.scrollLeft = hDrag.left - dx;
+});
+const hEnd = e => {
+  if (!hDrag || (e && e.pointerId !== hDrag.pid)) return;
+  const d = hDrag; hDrag = null;
+  d.b.classList.remove('hgrab');
+  if (d.moved) { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 0); }
+};
+document.addEventListener('pointerup', hEnd);
+document.addEventListener('pointercancel', hEnd);
+
 // ---------- blocco automatico ----------
 let lastAct = Date.now();
 let hiddenAt = 0;
