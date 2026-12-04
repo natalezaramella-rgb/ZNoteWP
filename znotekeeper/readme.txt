@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.4.2
+Stable tag: 2.4.3
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -138,6 +138,8 @@ vale in Progetti, Attività e Diario ed è salvato cifrato nelle impostazioni.
 
 Dalla 1.20.0 anche i progetti e le loro note e idee hanno gli allegati (fino a 10 MB, cifrati nel browser),
 come attività e pagine del Diario; su PC si possono trascinare i file sul dettaglio.
+
+Versione 2.4.3: nel report email l'ordine è Dettagli, Appunti, Decisioni, Azioni.
 
 Versione 2.4.2: il dettaglio del progetto si apre a finestra intera (pulsante in alto) per lavorare sul Kanban delle azioni; nella riunione ogni azione mostra il suo stato (Da fare, In corso, In attesa, Fatta) e lo si può cambiare anche da lì.
 
