@@ -2,7 +2,7 @@
 // Ogni progetto (kind 'project') e ogni nota/idea (kind 'pnote', figlia del progetto) è un elemento cifrato come gli altri;
 // l'elenco dei campi condivisi sta nelle impostazioni, anch'esse cifrate.
 import { ic } from './icons.js';
-import { $, $$, esc, debounce, sheet, closeOverlay, confirmDialog, choose, toast, autosize, fmtWhen, fmtDay } from './ui.js';
+import { $, $$, esc, debounce, sheet, closeOverlay, confirmDialog, choose, toast, autosize, fmtWhen, fmtDay, parseDay, dayDiff } from './ui.js';
 import * as store from './store.js';
 import { S } from './store.js';
 import { app } from './ctx.js';
@@ -13,6 +13,7 @@ import { drawFor, openRef } from './notes.js';
 import { attsHTML, attClick, bindDropZone } from './attach.js';
 import { tc, pickTagColor, manageTagColors, PALETTE, colorCss } from './tagcolor.js';
 import { allTagCounts, projTagsOf } from './tags.js';
+import { AST, actState, setActState, projMeetings, meetLabel, rubrica, colorOf, ini, parseActionText, ME } from './meet.js';
 
 // ---------- dati ----------
 const TYPES = { testo: 'Testo', numero: 'Numero', data: 'Data', link: 'Link', scelta: 'Scelta', gruppo: 'Gruppo (solo titolo)' };
@@ -32,6 +33,18 @@ const projects = () => store.all('project').sort(store.bySort);
 const notesOf = id => store.children(id, 'pnote');
 const norm = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const ro = () => !store.canWrite();
+
+// ---------- azioni e decisioni del progetto (dalle riunioni collegate + aggiunte nel progetto, kind 'pact') ----------
+const pacts = id => store.children(id, 'pact');
+/** Tutte le azioni del progetto: { key, m (riunione) | n (azione del progetto), a (dati), st }. */
+export function projActs(id) {
+  return [
+    ...projMeetings(id).flatMap(m => (m.d.act || []).map(a => ({ key: m.id + ':' + a.id, m, a, st: actState(a) }))),
+    ...pacts(id).map(n => ({ key: n.id, n, a: n.d, st: AST.some(([k]) => k === n.d.st) ? n.d.st : 'todo' })),
+  ];
+}
+export const openActs = id => projActs(id).filter(x => x.st !== 'done').length;
+const badgeHTML = id => { const n = openActs(id); return n ? `<span class="pbadge" title="${n} ${n === 1 ? 'azione aperta' : 'azioni aperte'}">${n}</span>` : ''; };
 
 export function fields() {
   const f = store.settings().projFields;
@@ -165,7 +178,7 @@ function rowHTML(p) {
   const st = lf ? (p.d.f || {})[lf.id] : '';
   const sel = app.R.proj === p.id ? 'sel' : '';
   return `<button class="prow ${sel}" data-a="open" data-id="${p.id}">
-    <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${chipFor(lf, st)}</span>
+    <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${chipFor(lf, st)}${badgeHTML(p.id)}</span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
     ${projTagsOf(p).length ? `<span class="pm">${projTagsOf(p).map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
   </button>`;
@@ -287,7 +300,7 @@ function cardHTML(p, lf) {
   const sel = app.R.proj === p.id ? 'sel' : '';
   return `<div class="pcard ${sel}" data-a="open" data-id="${p.id}" tabindex="0" role="button" aria-label="${esc(title(p))}">
     <span class="handle pgrab" data-a="drag" aria-label="Trascina per cambiare ${esc(lf.name.toLowerCase())}">${ic('drag')}</span>
-    <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span></span>
+    <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${badgeHTML(p.id)}</span>
     ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
     ${projTagsOf(p).length ? `<span class="pm">${projTagsOf(p).map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
     <span class="pfoot">${n.length ? `<span title="Note e idee">${ic('bulb', 'sm')}${n.length}</span>` : ''}${extra.map(x => `<span title="${esc(x.name)}">${esc(fieldText(x, f[x.id]))}</span>`).join('')}</span>
@@ -810,6 +823,10 @@ export function renderDetail(el, id) {
       <div class="psec"><h4>Dettagli</h4><div class="pprops" id="pProps"></div></div>
       <div class="psec"><h4>${ic('tag', 'sm')}Tag</h4><div class="tagedit"><span id="pTagChips"></span>
         <input type="text" id="pTagIn" class="needs-net" list="pTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${off ? 'readonly' : ''}><datalist id="pTagList"></datalist></div></div>
+      <div class="psec pacts"><h4>${ic('arrow', 'sm')}Azioni <span class="cnt" id="pXCount"></span></h4>
+        <div class="pxnew needs-net"><input id="pNewAct" placeholder="Nuova azione: @nome e una data, poi Invio" aria-label="Nuova azione del progetto" autocomplete="off" enterkeyhint="done" ${off ? 'readonly' : ''}></div>
+        <div class="pxboard" id="pActs"></div></div>
+      <div class="psec" id="pDecSec" hidden><h4>${ic('flag', 'sm')}Decisioni dalle riunioni <span class="cnt" id="pDCount"></span></h4><div class="pdecs" id="pDecs"></div></div>
       <div class="psec"><h4>${ic('link', 'sm')}Allegati <span class="cnt" id="pACount"></span></h4><div id="pAtts"></div></div>
       <div class="psec"><h4>Note e idee <span class="cnt" id="pNCount"></span></h4>
         <div class="pnew needs-net"><input id="pNewNote" placeholder="Nuova idea o nota, poi Invio" aria-label="Nuova nota o idea" autocomplete="off" enterkeyhint="done">
@@ -846,6 +863,17 @@ export function renderDetail(el, id) {
     store.create('pnote', id, { k: $('#pNewKind', el).value, t: v, md: '', done: false }, { first: true });
     e.target.value = '';
   });
+  $('#pNewAct', el).addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const v = e.target.value.trim();
+    if (!v || !store.canWrite()) return;
+    const x = parseActionText(v);
+    store.create('pact', id, { t: x.t, resp: x.resp, due: x.due, st: 'todo' });
+    e.target.value = '';
+    toast(`Azione aggiunta in «Da fare»${x.resp.length ? ' · ' + x.resp.join(', ') : ''}${x.due ? ' · obiettivo ' + fmtDue(x.due) : ''}`);
+  });
+  bindActDrag(el, id);
   // Gli allegati di una nota aperta appartengono alla nota, gli altri al progetto.
   el.onclick = e => { const o = e.target.closest('[data-owner]'); if (attClick(e, o ? o.dataset.owner : id, openRef)) return; onDetailClick(e, id); };
   bindDropZone(el, () => id);
@@ -939,6 +967,7 @@ function updateDetail(p) {
       if (!ro()) { tools.innerHTML = toolbarHTML(true, 'inline'); $$('.etools', tools).forEach(b => P.editor.bindToolbar(b)); }
     }
   }
+  renderActs(p);
   const ah = attsHTML(p), pa = $('#pAtts', el);
   if (pa._h !== ah) { pa.innerHTML = ah; pa._h = ah; }
   $('#pACount', el).textContent = ((d.atts || []).length) || '';
@@ -954,6 +983,7 @@ function onDetailChange(e, id) {
   if (!store.canWrite()) return;
   if (t.dataset.fv) { const k = t.dataset.fv, v = t.value.trim(); store.update(id, d => { d.f = { ...(d.f || {}), [k]: v }; }); return; }
   if (t.dataset.pv) { const k = t.dataset.pv, v = t.value.trim(); store.update(id, d => { d[k] = v; }); return; }
+  if (t.dataset.ast !== undefined) { moveAct(t.closest('[data-akey]').dataset.akey, t.value, id); return; }
   if (t.dataset.nt) { const v = t.value.trim(); const n = store.get(t.dataset.nt); if (n && v && v !== n.d.t) store.update(n.id, d => { d.t = v; }); }
 }
 
@@ -971,6 +1001,8 @@ async function onDetailClick(e, id) {
     case 'nopen': if (P && P.editor) P.editor.flush(); openNote = openNote === nid ? null : nid; P.sig = ''; app.render(); break;
     case 'ndone': if (store.canWrite()) store.update(nid, d => { d.done = !d.done; }); break;
     case 'nkind': case 'nmenu': noteMenu(nid); break;
+    case 'ameet': app.go({ view: 'meetings', meet: b.dataset.mid }); break;
+    case 'aedit': editAct(b.closest('[data-akey]').dataset.akey, id); break;
   }
 }
 
@@ -1024,4 +1056,100 @@ export function searchResults(terms) {
     out.push(p);
   }
   return out;
+}
+
+// ---------- Kanban delle azioni nel dettaglio del progetto ----------
+const fmtDue = v => { if (!v) return ''; const n = dayDiff(v); if (n === 0) return 'oggi'; if (n === 1) return 'domani'; const d = parseDay(v); return `${d.getDate()}/${d.getMonth() + 1}${d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : ''}`; };
+function findAct(key, pid) { return projActs(pid).find(x => x.key === key); }
+function actCardHTML(x) {
+  const a = x.a, late = a.due && x.st !== 'done' && dayDiff(a.due) < 0;
+  const resp = (a.resp || []).map(n => `<span class="pxresp" title="${esc(n)}"><span class="mav sm" style="background:${colorOf(n)}">${esc(ini(n))}</span>${esc(n === ME ? ME : String(n).split(' ')[0])}</span>`).join('');
+  const from = x.m ? `<button class="pxfrom" data-a="ameet" data-mid="${x.m.id}" title="Apri la riunione">${ic('users', 'sm')}Riunione «${esc(meetLabel(x.m))}»</button>`
+    : `<span class="pxfrom own">${ic('proj', 'sm')}Aggiunta nel progetto</span>`;
+  return `<div class="pxcard ${x.m ? 'meet' : 'own'} ${x.st === 'done' ? 'done' : ''}" data-akey="${esc(x.key)}" ${ro() ? '' : 'draggable="true"'}>
+    <div class="pxt">${esc(a.t || '')}</div>
+    ${a.det ? `<div class="pxdet">${esc(a.det).replace(/^- /gm, '• ').replace(/\n/g, '<br>')}</div>` : ''}
+    <div class="pxm">${resp || '<span class="pxnone">Responsabile?</span>'}${a.due ? `<span class="pxdue ${late ? 'late' : ''}">${ic('target', 'sm')}${esc(fmtDue(a.due))}</span>` : ''}</div>
+    <div class="pxf">${from}<span class="grow"></span>
+      <select data-ast aria-label="Stato" class="needs-net" ${ro() ? 'disabled' : ''}>${AST.map(([k, l]) => `<option value="${k}" ${k === x.st ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${x.n && !ro() ? `<button class="ib sm needs-net" data-a="aedit" aria-label="Modifica" title="Modifica o elimina">${ic('more', 'sm')}</button>` : ''}</div>
+  </div>`;
+}
+function renderActs(p) {
+  const el = P.el, all = projActs(p.id);
+  const open = all.filter(x => x.st !== 'done').length;
+  $('#pXCount', el).textContent = all.length ? `${open} ${open === 1 ? 'aperta' : 'aperte'} su ${all.length}` : '';
+  const box = $('#pActs', el);
+  const sig = JSON.stringify(all.map(x => [x.key, x.st, x.a.t, x.a.det, x.a.resp, x.a.due, x.m ? meetLabel(x.m) : ''])) + ro();
+  if (box._sig !== sig && !(PX && PX.key)) {
+    box._sig = sig;
+    box.innerHTML = AST.map(([k, l]) => { const cs = all.filter(x => x.st === k); return `<section class="pxlane ${k}" data-ast-lane="${k}"><header><b>${l}</b><span class="cnt">${cs.length || ''}</span></header>
+      <div class="pxbody">${cs.map(actCardHTML).join('') || `<div class="pxempty">${k === 'todo' && !all.length ? 'Le azioni delle riunioni di questo progetto e quelle che scrivi qui sopra.' : 'Trascina qui un\'azione.'}</div>`}</div></section>`; }).join('');
+  }
+  // decisioni prese nelle riunioni del progetto
+  const decs = projMeetings(p.id).flatMap(m => (m.d.dec || []).map(x => ({ m, x })));
+  $('#pDecSec', el).hidden = !decs.length;
+  $('#pDCount', el).textContent = decs.length || '';
+  const dh = decs.map(({ m, x }) => `<div class="pdec"><div class="pxt">${esc(x.t)}</div>${x.det ? `<div class="pxdet">${esc(x.det).replace(/^- /gm, '• ').replace(/\n/g, '<br>')}</div>` : ''}
+    <div class="pxf">${(x.resp || []).length ? `<span class="muted">${esc(x.resp.join(', '))}</span>` : ''}<span class="grow"></span><button class="pxfrom" data-a="ameet" data-mid="${m.id}">${ic('users', 'sm')}Riunione «${esc(meetLabel(m))}»</button></div></div>`).join('');
+  const db = $('#pDecs', el); if (db._h !== dh) { db.innerHTML = dh; db._h = dh; }
+}
+async function moveAct(key, st, pid) {
+  const x = findAct(key, pid);
+  if (!x || x.st === st || !store.canWrite()) return;
+  if (x.m) await setActState(x.m.id, x.a.id, st);
+  else store.update(x.n.id, d => { d.st = st; });
+  const l = AST.find(([k]) => k === st);
+  toast(`«${(x.a.t || '').slice(0, 40)}» → ${l ? l[1] : st}`);
+}
+let PX = null;
+function bindActDrag(el, pid) {
+  el.addEventListener('dragstart', e => {
+    const c = e.target.closest && e.target.closest('.pxcard');
+    if (!c) return;
+    PX = { key: c.dataset.akey };
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', c.dataset.akey); } catch (er) { /* */ }
+    setTimeout(() => c.classList.add('dragging'), 0);
+  });
+  el.addEventListener('dragover', e => {
+    if (!PX) return;
+    const l = e.target.closest('[data-ast-lane]');
+    $$('.pxlane.over', el).forEach(x => { if (x !== l) x.classList.remove('over'); });
+    if (l) { e.preventDefault(); l.classList.add('over'); }
+  });
+  el.addEventListener('drop', e => {
+    if (!PX) return;
+    const l = e.target.closest('[data-ast-lane]');
+    e.preventDefault();
+    const key = PX.key; PX = null;
+    $$('.pxlane.over', el).forEach(x => x.classList.remove('over'));
+    if (l) moveAct(key, l.dataset.astLane, pid); else app.render();
+  });
+  el.addEventListener('dragend', () => { if (PX) { PX = null; $$('.pxlane.over,.pxcard.dragging', el).forEach(x => x.classList.remove('over', 'dragging')); } const b = $('#pActs', el); if (b) b._sig = ''; app.render(); });
+}
+function editAct(key, pid) {
+  const x = findAct(key, pid);
+  if (!x || !x.n) return;
+  const a = x.a;
+  const el = sheet(`<h3>Azione del progetto</h3>
+    <label class="flab" for="paT">Azione</label><textarea class="field-in" id="paT" rows="2">${esc(a.t || '')}</textarea>
+    <label class="flab" for="paR">Responsabili (separati da virgola)</label><input class="field-in" id="paR" list="paRub" value="${esc((a.resp || []).join(', '))}" autocomplete="off">
+    <datalist id="paRub">${[ME, ...rubrica()].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label class="flab" for="paD">Data obiettivo</label><input class="field-in" type="date" id="paD" value="${esc(a.due || '')}">
+    <label class="flab" for="paS">Stato</label><select class="field-in" id="paS">${AST.map(([k, l]) => `<option value="${k}" ${k === x.st ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <div class="row-end"><button class="btn ghost small mdanger" data-del>${ic('trash', 'sm')}Elimina</button><span class="grow"></span><button class="btn ghost" data-close>Annulla</button><button class="btn primary needs-net" data-ok>Salva</button></div>`, { label: 'Azione del progetto' });
+  $('[data-ok]', el).onclick = () => {
+    const t = $('#paT', el).value.trim();
+    if (!t) { toast('Scrivi l\'azione.'); return; }
+    const resp = [...new Set($('#paR', el).value.split(',').map(v => v.trim()).filter(Boolean).map(v => v.toLowerCase() === 'io' ? ME : v))];
+    store.update(x.n.id, d => { d.t = t; d.resp = resp; d.due = $('#paD', el).value || ''; d.st = $('#paS', el).value; });
+    closeOverlay();
+  };
+  $('[data-del]', el).onclick = async () => {
+    closeOverlay();
+    if (!await confirmDialog('Eliminare l\'azione?', `«${esc(a.t || '')}» sarà eliminata.`, { ok: 'Elimina', danger: true })) return;
+    await store.trash(x.n.id);
+    toast('Azione eliminata', 'Annulla', () => store.restore(x.n.id));
+  };
 }
