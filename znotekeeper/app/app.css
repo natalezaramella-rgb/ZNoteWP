@@ -678,7 +678,7 @@ button.chip.tag:hover{filter:brightness(.96)}
 .lane-in{flex:1;min-width:0;border:0;border-bottom:2px solid var(--accent);background:transparent;outline:none;padding:8px 2px;font-weight:600;font-size:15px;color:var(--ink)}
 .lane .sortbar{padding:0 14px 6px;gap:6px}
 .lane .sortbar .i{width:14px;height:14px}
-.lane-body{flex:1;min-height:40px;overflow-y:auto;overscroll-behavior:contain;padding:0 4px 8px;border-radius:0 0 18px 18px;scrollbar-width:none}
+.lane-body{flex:1;min-height:40px;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;padding:0 4px 8px;border-radius:0 0 18px 18px;scrollbar-width:none}
 .lane-body::-webkit-scrollbar{display:none}
 .lane-body .task{background:transparent;border-bottom:0;border-radius:12px;touch-action:manipulation}
 .lane-body .task:hover{background:var(--surface-2)}
