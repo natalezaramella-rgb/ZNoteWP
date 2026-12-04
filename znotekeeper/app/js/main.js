@@ -469,6 +469,11 @@ export function render() {
     const pid = R.proj && store.alive(store.get(R.proj)) ? R.proj : null;
     const board = projects.viewMode() === 'board';
     if (desk) {
+      if (pid && projects.isFull()) {
+        // Progetto a finestra intera: niente elenco né Kanban dei progetti, solo il dettaglio (con il Kanban delle azioni).
+        foldRail(null, []);
+        mainPane(panes.pdetail, NAVW); panes.pdetail.classList.add('pane-pdetail', 'pfull'); projects.renderDetail(panes.pdetail, pid);
+      } else {
       const x = columns('projects', fold, [{ k: 'list', el: panes.plist, cls: 'pane-list pane-pside', w: 340, render: projects.renderSide }]);
       if (board) {
         mainPane(panes.pboard, x); panes.pboard.classList.add('pane-board', 'pane-pboard'); projects.renderBoard(panes.pboard);
@@ -476,6 +481,7 @@ export function render() {
         if (pid) { setPane(panes.pdetail, 'pane-drawer pane-pdetail'); projects.renderDetail(panes.pdetail, pid); } else projects.renderDetail(null);
       } else if (pid) { mainPane(panes.pdetail, x); panes.pdetail.classList.add('pane-pdetail'); projects.renderDetail(panes.pdetail, pid); }
       else { mainPane(panes.empty, x); emptyMsg('Nessun progetto aperto', 'Scegli un progetto dall\'elenco o creane uno nuovo.', unfoldBtn); projects.renderDetail(null); }
+      }
     } else if (pid) {
       setPane(panes.pdetail, 'full pane-pdetail'); projects.renderDetail(panes.pdetail, pid); showNav = false;
     } else {

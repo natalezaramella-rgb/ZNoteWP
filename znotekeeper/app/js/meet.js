@@ -432,7 +432,7 @@ function actBody(m) {
       <div class="tx" ${ro() ? '' : 'contenteditable="true"'} data-edit="act">${esc(x.t)}</div>
       <span class="ops">${x.src ? `<button class="ib sm" data-a="goto" title="Vai alla riga negli appunti">${ic('undo', 'sm')}</button>` : ''}<button class="ib sm needs-net" data-a="del" title="Elimina">${ic('trash', 'sm')}</button></span>
       ${detHTML(x)}<div class="am">${respHTML(x, m)}
-        ${actState(x) === 'doing' || actState(x) === 'wait' ? `<span class="mchip mst ${actState(x)}" title="Stato (si cambia nel Kanban del progetto)">${esc(AST.find(([k]) => k === actState(x))[1])}</span>` : ''}
+        <label class="mchip mst ${actState(x)}" title="Stato dell'azione (lo stesso del Kanban del progetto)"><span>${esc(AST.find(([k]) => k === actState(x))[1])}</span>${ic('chev', 'sm')}<select data-mst aria-label="Stato dell'azione" ${ro() ? 'disabled' : ''}>${AST.map(([k, l]) => `<option value="${k}" ${k === actState(x) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="mchip ${x.due ? (late ? 'late' : '') : 'none'}" title="Data obiettivo">${ic('target', 'sm')}${esc(dueLabel(x.due))}<input type="date" data-due value="${esc(x.due || '')}" aria-label="Data obiettivo" ${ro() ? 'disabled' : ''}></label>
         ${t ? `<button class="mchip intask" data-a="opentask" title="Apri in Attività">${ic('tasks', 'sm')}In Attività</button>` : `<button class="mchip totask needs-net" data-a="totask" title="Crea l'attività nella lista Riunioni">${ic('tasks', 'sm')}→ Attività</button>`}
       </div></div>`;
@@ -664,6 +664,7 @@ function onChange(e) {
   if (t.dataset.auto !== undefined) { setAuto(t.checked); return; }
   if (t.dataset.addresp !== undefined) { addResp(t); return; }
   const x = xOf(t);
+  if (x && t.dataset.mst !== undefined) { setActState(id, x.xid, t.value).then(() => { const mm = store.get(id); if (mm && M) renderPanels(mm, true); }); return; }
   if (x && t.dataset.due !== undefined) editX('act', x.xid, (it, d, m) => { it.due = t.value || ''; syncTask(m, it); });
 }
 function onInput(e) {
