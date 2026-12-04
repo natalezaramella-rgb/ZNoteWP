@@ -291,8 +291,12 @@
 .mtags .chip{cursor:pointer}
 /* 2.4.0: dettagli (righe successive della selezione) e stato dell'azione */
 .mdet{grid-column:2 / 4;font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;margin-top:-2px}
+.mchip.mst{cursor:pointer}
+.mchip.mst select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:16px}
+.mchip.mst .i{width:12px;height:12px;transform:rotate(0)}
 .mchip.mst.doing{color:var(--act);background:var(--act-soft);border-color:transparent}
 .mchip.mst.wait{color:var(--muted);border-style:dashed}
+.mchip.mst.done{color:var(--dec);background:var(--dec-soft);border-color:transparent}
 /* 2.4.0: azioni e decisioni nel progetto (Kanban per stato) e pallini delle azioni aperte */
 .pbadge{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--danger,#D93A3A);color:#fff;font-size:11.5px;font-weight:800;display:inline-grid;place-items:center;line-height:1}
 .pxnew{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;padding:2px 4px 2px 12px;background:var(--surface-2);margin-bottom:10px}
@@ -327,3 +331,7 @@ button.pxfrom:hover{text-decoration:underline}
 .pdecs{display:flex;flex-direction:column;gap:6px}
 .pdec{border-left:4px solid var(--dec)}
 .pdec .pxfrom{color:var(--dec)}
+/* 2.4.2: progetto a finestra intera */
+.pane-pdetail.pfull .pform{max-width:none}
+.pane-pdetail.pfull .pxboard{grid-template-columns:repeat(4,minmax(220px,1fr))}
+.pane-pdetail.pfull .pxlane{min-height:220px}

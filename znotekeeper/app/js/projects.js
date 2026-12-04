@@ -140,6 +140,10 @@ function match(p) {
 function setF(patch) { Object.assign(F, patch); app.render(); }
 
 // ---------- vista (per dispositivo) ----------
+// Dettaglio del progetto a finestra intera (PC), per lavorare sul Kanban delle azioni; scelta ricordata sul dispositivo.
+let full = (() => { try { return localStorage.getItem('znk-pfull') === '1'; } catch (e) { return false; } })();
+export const isFull = () => full;
+function setFull(v) { full = v; try { localStorage.setItem('znk-pfull', v ? '1' : '0'); } catch (e) { /* */ } app.render(); }
 let view = (() => { try { return localStorage.getItem('znk-pview') === 'board' ? 'board' : 'list'; } catch (e) { return 'list'; } })();
 export const viewMode = () => view;
 function setView(v) {
@@ -813,6 +817,7 @@ export function renderDetail(el, id) {
     <div class="topbar">
       <button class="ib" data-a="back" data-only="phone" aria-label="Indietro">${ic('back')}</button>
       <div class="grow crumb" style="padding-left:8px">Progetti</div>
+      <button class="ib" data-a="full" data-only="desk" aria-label="Finestra intera" title="Finestra intera"></button>
       <button class="ib needs-net" data-a="menu" aria-label="Altre azioni" title="Altre azioni">${ic('more')}</button>
       <button class="ib" data-a="close" data-only="desk" aria-label="Chiudi" title="Chiudi (Esc)">${ic('close')}</button>
     </div>
@@ -975,7 +980,9 @@ function updateDetail(p) {
   if (na) { const h = attsHTML(on); if (na._h !== h) { na.innerHTML = h; na._h = h; } }
   $('#pMeta', el).textContent = `Creato ${fmtWhen(p.created_at)} · modificato ${fmtWhen(p.updated_at)}`;
   const crumb = $('.crumb', el);
-  if (crumb) crumb.textContent = 'Progetti';
+  if (crumb) crumb.textContent = full ? 'Progetti › ' + (d.title || 'Senza titolo') : 'Progetti';
+  const fb = $('[data-a=full]', el);
+  if (fb && fb._f !== full) { fb._f = full; fb.innerHTML = full ? ic('panel') : ic('zoomfit'); fb.title = full ? 'Riduci: torna all\'elenco dei progetti' : 'Finestra intera: solo questo progetto'; fb.setAttribute('aria-label', fb.title); fb.classList.toggle('on', full); }
 }
 
 function onDetailChange(e, id) {
@@ -994,7 +1001,8 @@ async function onDetailClick(e, id) {
   const nid = nEl && nEl.dataset.nid;
   switch (b.dataset.a) {
     case 'back': history.state && history.state.znk ? history.back() : app.go({ proj: null }); break;
-    case 'close': app.go({ proj: null }); break;
+    case 'close': if (full) setFull(false); app.go({ proj: null }); break;
+    case 'full': setFull(!full); break;
     case 'menu': projectMenu(id); break;
     case 'tagcolor': pickTagColor(b.dataset.tag).then(ok => ok && app.render()); break;
     case 'tag-rm': if (store.canWrite()) store.update(id, d => { d.tags = (d.tags || []).filter(x => x !== b.dataset.tag); }); break;
