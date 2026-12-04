@@ -9,7 +9,7 @@ import { S } from './store.js';
 import { app } from './ctx.js';
 import { api } from './api.js';
 import { Editor, toolbarHTML } from './editor.js';
-import { mdText, tagsIn } from './md.js';
+import { mdText, mdToHtml, tagsIn } from './md.js';
 import { meetTagsOf } from './tags.js';
 import { tc } from './tagcolor.js';
 import { drawFor, openRef } from './notes.js';
@@ -136,6 +136,8 @@ function parseAction(t, m) {
   tx = stripResp(tx);
   return { t: tx || t, resp, due };
 }
+/** Azione scritta fuori da una riunione (nel progetto): @nome e data come negli appunti. */
+export const parseActionText = t => parseAction(t, { d: { people: [] } });
 const parseDecision = (t, m) => ({ t: stripResp(t) || t, resp: parseResp(t, m) });
 
 // ---------- Attività ----------
@@ -147,10 +149,28 @@ function meetList() {
 const taskOf = a => { const t = a.task && store.get(a.task); return t && store.alive(t) ? t : null; };
 const actDone = a => { const t = taskOf(a); return t ? !!t.completed : !!a.done; };
 const mine = a => (a.resp || []).includes(ME);
+/** Stati delle azioni (Kanban nel progetto): «Fatta» coincide con l'attività completata, se c'è. */
+export const AST = [['todo', 'Da fare'], ['doing', 'In corso'], ['wait', 'In attesa'], ['done', 'Fatta']];
+export const actState = a => actDone(a) ? 'done' : (a.st && a.st !== 'done' && AST.some(([k]) => k === a.st) ? a.st : 'todo');
+export { taskOf, actDone };
+/** Cambia lo stato di un'azione di una riunione (se è anche in Attività, completa o riapre l'attività). */
+export async function setActState(mid, xid, st) {
+  if (!store.canWrite()) return;
+  const m = store.get(mid); const a = m && (m.d.act || []).find(y => y.id === xid);
+  if (!a) return;
+  const t = taskOf(a), was = actDone(a), will = st === 'done';
+  store.update(mid, d => { const x = (d.act || []).find(y => y.id === xid); if (x) { x.st = st; if (!t) x.done = will; } });
+  if (t && was !== will) await toggleTask(t.id);
+}
+/** Azioni e decisioni delle riunioni collegate a un progetto. */
+export function projMeetings(pid) { return meetings().filter(m => m.d.proj === pid); }
+export const meetLabel = m => { const s = startOf(m); return `${title(m)} · ${s.getDate()} ${MM[s.getMonth()]} ${s.getFullYear()}`; };
+export { rubrica, colorOf, ini };
+const detHTML = x => x.det ? `<div class="mdet">${esc(x.det).replace(/^- /gm, '• ').replace(/\n/g, '<br>')}</div>` : '';
 function taskNotes(m, a) {
   const s = startOf(m);
   const others = (a.resp || []).filter(r => r !== ME);
-  return `Dalla riunione «${title(m)}» del ${s.getDate()} ${MML[s.getMonth()]} ${s.getFullYear()}.` + (others.length ? `\nResponsabili: ${(a.resp || []).join(', ')}.` : '');
+  return (a.det ? a.det + '\n\n' : '') + `Dalla riunione «${title(m)}» del ${s.getDate()} ${MML[s.getMonth()]} ${s.getFullYear()}.` + (others.length ? `\nResponsabili: ${(a.resp || []).join(', ')}.` : '');
 }
 /** Crea l'attività collegata all'azione (dentro un update della riunione: modifica `a`). */
 function makeTask(m, a) {
@@ -236,7 +256,7 @@ export function renderSide(el) {
 }
 function hay(m) {
   const d = m.d;
-  return norm([d.title, d.place, ...meetTagsOf(d).map(t => '#' + t), ...(d.people || []).map(p => p.n), mdText(d.md || ''), ...(d.dec || []).map(x => x.t + ' ' + (x.resp || []).join(' ')), ...(d.act || []).map(x => x.t + ' ' + (x.resp || []).join(' '))].join(' '));
+  return norm([d.title, d.place, ...meetTagsOf(d).map(t => '#' + t), ...(d.people || []).map(p => p.n), mdText(d.md || ''), ...(d.dec || []).map(x => x.t + ' ' + (x.det || '') + ' ' + (x.resp || []).join(' ')), ...(d.act || []).map(x => x.t + ' ' + (x.det || '') + ' ' + (x.resp || []).join(' '))].join(' '));
 }
 export function searchResults(terms) { return meetings().filter(m => { const h = hay(m); return terms.every(t => h.includes(t)); }); }
 
@@ -398,7 +418,7 @@ function decBody(m) {
   return (ds.length ? ds.map((x, i) => `<div class="mdi" data-xid="${x.id}" data-kind="dec"><span class="n">${i + 1}.</span>
       <div class="tx" ${ro() ? '' : 'contenteditable="true"'} data-edit="dec">${esc(x.t)}</div>
       <span class="ops">${x.src ? `<button class="ib sm" data-a="goto" title="Vai alla riga negli appunti">${ic('undo', 'sm')}</button>` : ''}<button class="ib sm needs-net" data-a="del" title="Elimina">${ic('trash', 'sm')}</button></span>
-      <div class="am">${respHTML(x, m)}</div></div>`).join('')
+      ${detHTML(x)}<div class="am">${respHTML(x, m)}</div></div>`).join('')
     : '<p class="mempty">Nessuna decisione. Metti il cursore su una riga degli appunti e premi «Decisione».</p>')
     + (ro() ? '' : `<div class="madd">${ic('plus', 'sm')}<input data-add="dec" placeholder="Scrivi una decisione…" autocomplete="off" enterkeyhint="done"></div>`);
 }
@@ -411,7 +431,8 @@ function actBody(m) {
       <button class="mck needs-net" data-a="done" aria-label="${done ? 'Segna da fare' : 'Segna fatta'}">${done ? ic('check') : ''}</button>
       <div class="tx" ${ro() ? '' : 'contenteditable="true"'} data-edit="act">${esc(x.t)}</div>
       <span class="ops">${x.src ? `<button class="ib sm" data-a="goto" title="Vai alla riga negli appunti">${ic('undo', 'sm')}</button>` : ''}<button class="ib sm needs-net" data-a="del" title="Elimina">${ic('trash', 'sm')}</button></span>
-      <div class="am">${respHTML(x, m)}
+      ${detHTML(x)}<div class="am">${respHTML(x, m)}
+        ${actState(x) === 'doing' || actState(x) === 'wait' ? `<span class="mchip mst ${actState(x)}" title="Stato (si cambia nel Kanban del progetto)">${esc(AST.find(([k]) => k === actState(x))[1])}</span>` : ''}
         <label class="mchip ${x.due ? (late ? 'late' : '') : 'none'}" title="Data obiettivo">${ic('target', 'sm')}${esc(dueLabel(x.due))}<input type="date" data-due value="${esc(x.due || '')}" aria-label="Data obiettivo" ${ro() ? 'disabled' : ''}></label>
         ${t ? `<button class="mchip intask" data-a="opentask" title="Apri in Attività">${ic('tasks', 'sm')}In Attività</button>` : `<button class="mchip totask needs-net" data-a="totask" title="Crea l'attività nella lista Riunioni">${ic('tasks', 'sm')}→ Attività</button>`}
       </div></div>`;
@@ -438,7 +459,7 @@ function renderPanels(m, force = false) {
     <button class="d" data-a="openpan" data-k="dec"><b>${(m.d.dec || []).length}</b>Decisioni</button><button class="a" data-a="openpan" data-k="act"><b>${(m.d.act || []).length}</b>Azioni</button>`;
   const side = $('#mSide', el);
   const typing = side.contains(document.activeElement) && document.activeElement.matches('input,[contenteditable=true]');
-  if ((sig !== M.sideSig || force) && !typing) {
+  if ((sig !== M.sideSig && !typing) || force) {
     M.sideSig = sig;
     const sc = [...$$('.mpb', side)].map(b => b.scrollTop);
     side.innerHTML = `<div class="mshead"><span>Decisioni e azioni</span><button class="ib" data-a="side" aria-label="Chiudi il pannello" title="Chiudi il pannello (Ctrl+.)">${ic('close')}</button></div>${panHTML('dec', m)}${panHTML('act', m)}${rubHTML(m)}`;
@@ -528,7 +549,8 @@ document.addEventListener('selectionchange', () => {
 function applyMarks() {
   if (!M || !M.editor) return;
   const m = store.get(M.id); if (!m || !m.d) return;
-  const D = new Set((m.d.dec || []).map(x => x.src).filter(Boolean)), A = new Set((m.d.act || []).map(x => x.src).filter(Boolean));
+  const keys = l => (l || []).flatMap(x => [x.src, ...(x.srcs || [])]).filter(Boolean);
+  const D = new Set(keys(m.d.dec)), A = new Set(keys(m.d.act));
   for (const b of blocksIn(M.editor.el)) {
     const k = keyOf(ownText(b));
     const v = (k && D.has(k) ? 'D' : '') + (k && A.has(k) ? 'A' : '');
@@ -555,26 +577,35 @@ function send(k) {
   const kind = k === 'D' ? 'dec' : 'act';
   const added = [];
   let made = 0;
+  // Più righe selezionate (es. una riga e il suo elenco puntato) = UNA sola voce:
+  // la prima riga è il testo, le altre diventano i dettagli (elenco), responsabili e data si cercano in tutte.
+  const clean = t => t.replace(/^\[[ x]\]\s*/i, '');
+  const first = rows.length === 1 && text ? text : clean(rows[0].t);
+  const rest = rows.slice(1).map(r => clean(r.t)).filter(Boolean);
+  const all = [first, ...rest].join(' ');
+  const src = keyOf(rows[0].t), srcs = rows.slice(1).map(r => keyOf(r.t));
+  const head = first.replace(/\s*:\s*$/, '');
+  const det = rest.map(r => '- ' + r).join('\n');
   store.update(id, d => {
     d[kind] = d[kind] || [];
-    for (const { t } of rows) {
-      const raw = rows.length === 1 && text ? text : t.replace(/^\[[ x]\]\s*/i, '');
-      const src = keyOf(t);
-      if (k === 'D') { const p = parseDecision(raw, m); const x = { id: nid(), t: p.t, resp: p.resp, src }; d.dec.push(x); added.push(x); }
-      else {
-        const p = parseAction(raw, m); const x = { id: nid(), t: p.t, resp: p.resp, due: p.due, done: false, task: null, src };
-        if (autoTask() && mine(x)) { makeTask(m, x); made++; }
-        d.act.push(x); added.push(x);
-      }
+    if (k === 'D') {
+      const p = parseDecision(head, m), pa = parseResp(all, m);
+      const x = { id: nid(), t: p.t, resp: p.resp.length ? p.resp : pa, src, srcs, det };
+      d.dec.push(x); added.push(x);
+    } else {
+      const p = parseAction(head, m);
+      const x = { id: nid(), t: p.t, resp: p.resp.length ? p.resp : parseResp(all, m), due: p.due || parseDue(rest.join(' ')), done: false, task: null, src, srcs, det, st: 'todo' };
+      if (autoTask() && mine(x)) { makeTask(m, x); made++; }
+      d.act.push(x); added.push(x);
     }
   });
   undo = { kind, ids: added.map(x => x.id), tasks: added.map(x => x.task).filter(Boolean) };
   setTimeout(applyMarks, 30);
   const x = added[0];
-  const who = added.length === 1 && x.resp.length ? x.resp.map(r => r === ME ? ME : r.split(' ')[0]).join(', ') : '';
-  const due = added.length === 1 && x.due ? 'obiettivo ' + fdate(x.due) : '';
+  const who = x.resp.length ? x.resp.map(r => r === ME ? ME : r.split(' ')[0]).join(', ') : '';
+  const due = x.due ? 'obiettivo ' + fdate(x.due) : '';
   const extra = [who, due].filter(Boolean).join(', ');
-  toast(`${added.length > 1 ? added.length + ' righe copiate' : 'Copiata'} in ${k === 'D' ? 'Decisioni' : 'Azioni'}${extra ? ' · ' + extra : ''}${made ? ' e in Attività' : ''}`, 'Annulla', doUndo);
+  toast(`${rows.length > 1 ? rows.length + ' righe copiate come una sola voce' : 'Copiata'} in ${k === 'D' ? 'Decisioni' : 'Azioni'}${extra ? ' · ' + extra : ''}${made ? ' e in Attività' : ''}`, 'Annulla', doUndo);
   const st = $(`#mStrip [data-k="${kind}"]`, M.el); if (st) { st.classList.remove('bump'); void st.offsetWidth; st.classList.add('bump'); }
   if (app.desk && UI.side && UI[kind]) setTimeout(() => { const b = $(`#mSide .mpan.${kind} .mpb`, M.el); if (b) b.scrollTop = b.scrollHeight; }, 60);
 }
@@ -649,7 +680,7 @@ function onKeyDown(e) {
   if (t.id === 'mAddP') { sugKey(e, t); return; }
   if (t.dataset && t.dataset.addresp !== undefined) {
     if (e.key === 'Enter') { e.preventDefault(); addResp(t); return; }
-    if (e.key === 'Backspace' && !t.value) { const x = xOf(t); if (x) editX(x.kind, x.xid, it => { (it.resp || []).pop(); }); return; }
+    if (e.key === 'Backspace' && !t.value) { const x = xOf(t); if (x) { editX(x.kind, x.xid, it => { (it.resp || []).pop(); }); refocusResp(x.xid); } return; }
   }
   if (t.dataset && t.dataset.edit && e.key === 'Enter') { e.preventDefault(); t.blur(); return; }
   if (t.dataset && t.dataset.add !== undefined && e.key === 'Enter') {
@@ -857,7 +888,15 @@ function addResp(t) {
   });
   if (made) toast('Messa anche in Attività › Riunioni');
   else if (n !== ME && !(m.d.people || []).some(p => p.n === n)) toast(`${n} aggiunto come responsabile (non era alla riunione)`);
-  setTimeout(() => { const root = SH && SH.el && SH.el.isConnected ? SH.el : M.el; const i = $(`[data-xid="${x.xid}"] [data-addresp]`, root); if (i) i.focus(); }, 60);
+  refocusResp(x.xid);
+}
+/** Il pannello non si ridisegna mentre scrivi in un campo: dopo aver aggiunto o tolto un responsabile lo ridisegna subito e rimette il cursore nel campo. */
+function refocusResp(xid) {
+  setTimeout(() => {
+    if (!M) return;
+    const m = store.get(M.id); if (m) renderPanels(m, true);
+    const root = SH && SH.el && SH.el.isConnected ? SH.el : M.el; const i = $(`[data-xid="${xid}"] [data-addresp]`, root); if (i) i.focus();
+  }, 30);
 }
 function setAuto(on) {
   store.update('settings', d => { d.meetAutoTask = on; });
@@ -872,7 +911,7 @@ function toggleDone(xid) {
   if (!a || !store.canWrite()) return;
   const t = taskOf(a);
   if (t) { toggleTask(t.id).then(() => renderPanels(store.get(M.id), true)); return; }
-  editX('act', xid, it => { it.done = !it.done; });
+  editX('act', xid, it => { it.done = !it.done; it.st = it.done ? 'done' : 'todo'; });
 }
 async function removeX(kind, xid) {
   const m = store.get(M.id);
@@ -958,10 +997,10 @@ function toMarkdown(m) {
   L.push(`**Presenti:** ${(d.people || []).filter(p => !p.absent).map(p => p.n).join(', ')}  `);
   if ((d.people || []).some(p => p.absent)) L.push(`**Assenti:** ${d.people.filter(p => p.absent).map(p => p.n).join(', ')}  `);
   L.push('', '## Decisioni', '');
-  (d.dec || []).forEach((x, i) => L.push(`${i + 1}. ${x.t}${(x.resp || []).length ? ' — ' + x.resp.join(', ') : ''}`));
+  (d.dec || []).forEach((x, i) => { L.push(`${i + 1}. ${x.t}${(x.resp || []).length ? ' — ' + x.resp.join(', ') : ''}`); if (x.det) L.push(x.det.split('\n').map(l => '   ' + l).join('\n')); });
   if (!(d.dec || []).length) L.push('—');
   L.push('', '## Azioni', '', '| Azione | Responsabili | Data obiettivo | Stato |', '|---|---|---|---|');
-  (d.act || []).forEach(x => L.push(`| ${x.t.replace(/\|/g, '/')} | ${(x.resp || []).join(', ') || '—'} | ${x.due ? fdate(x.due) : '—'} | ${actDone(x) ? 'fatta' : 'aperta'} |`));
+  (d.act || []).forEach(x => L.push(`| ${(x.t + (x.det ? ': ' + x.det.replace(/^- /gm, '').split('\n').join('; ') : '')).replace(/\|/g, '/')} | ${(x.resp || []).join(', ') || '—'} | ${x.due ? fdate(x.due) : '—'} | ${actDone(x) ? 'fatta' : 'aperta'} |`));
   L.push('', '## Appunti', '', d.md || '');
   return L.join('\n');
 }
@@ -970,7 +1009,30 @@ function toMarkdown(m) {
 const RP = { to: null, notes: true, copy: true, off: new Set() };
 function subjectOf(m) { const s = startOf(m); return `Riunione «${title(m)}» del ${s.getDate()} ${MML[s.getMonth()]}: riepilogo e azioni`; }
 const st = (o) => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}:${v}`).join(';');
-/** Email (HTML con stili in linea, letto da qualsiasi programma di posta): in cima le azioni della persona. */
+/** Appunti per l'email: Markdown → HTML con stili in linea (paragrafi, elenchi, titoli, tabelle), senza disegni né immagini. */
+function notesMailHTML(md) {
+  const src = String(md || '').replace(/!\[[^\]]*\]\(znk:drawing\/[^)]*\)/g, '_[disegno]_').replace(/!\[[^\]]*\]\([^)]*\)/g, '_[immagine]_');
+  if (!src.trim()) return '';
+  const tpl = document.createElement('template');
+  tpl.innerHTML = mdToHtml(src);
+  const root = tpl.content;
+  root.querySelectorAll('img').forEach(x => x.replaceWith(document.createTextNode('[immagine]')));
+  root.querySelectorAll('a').forEach(x => { const h = x.getAttribute('href') || ''; if (!/^(https?:|mailto:)/i.test(h)) x.replaceWith(document.createTextNode(x.textContent)); else x.setAttribute('style', 'color:#1A5FB4'); });
+  root.querySelectorAll('li.task-item').forEach(li => li.insertBefore(document.createTextNode(li.classList.contains('done') ? '☑ ' : '☐ '), li.firstChild));
+  const S2 = {
+    P: 'margin:0 0 8px', UL: 'margin:0 0 8px;padding-left:22px', OL: 'margin:0 0 8px;padding-left:22px', LI: 'margin:2px 0',
+    H1: 'font-size:17px;margin:14px 0 6px', H2: 'font-size:16px;margin:14px 0 6px', H3: 'font-size:15px;margin:12px 0 4px', H4: 'font-size:14px;margin:10px 0 4px',
+    BLOCKQUOTE: 'margin:0 0 8px;padding:2px 0 2px 12px;border-left:3px solid #D5D5D8;color:#4A4B50', PRE: 'margin:0 0 8px;padding:8px 10px;background:#F4F4F5;border-radius:6px;white-space:pre-wrap;font-size:13px',
+    CODE: 'font-family:Consolas,Menlo,monospace;font-size:13px;background:#F4F4F5;padding:0 3px;border-radius:3px', TABLE: 'border-collapse:collapse;margin:0 0 8px;font-size:13.5px',
+    TH: 'border:1px solid #E2E2E4;padding:4px 8px;text-align:left;background:#F7F7F8', TD: 'border:1px solid #E2E2E4;padding:4px 8px;vertical-align:top', HR: 'border:0;border-top:1px solid #E2E2E4;margin:12px 0',
+  };
+  root.querySelectorAll('*').forEach(x => { x.removeAttribute('class'); x.removeAttribute('data-znk'); if (S2[x.tagName]) x.setAttribute('style', S2[x.tagName]); });
+  root.querySelectorAll('li > p').forEach(x => x.setAttribute('style', 'margin:0'));
+  const box = document.createElement('div'); box.appendChild(root);
+  return box.innerHTML;
+}
+/** Email (HTML con stili in linea, letto da qualsiasi programma di posta).
+ *  Le azioni e le decisioni del destinatario sono evidenziate nelle tabelle (niente elenco ripetuto in cima). */
 function mailHTML(m, n) {
   const d = m.d, s = startOf(m), e = d.end ? new Date(d.end) : null;
   const myA = (d.act || []).filter(a => (a.resp || []).includes(n));
@@ -981,26 +1043,27 @@ function mailHTML(m, n) {
   const T = { fontFamily: '-apple-system,Segoe UI,Roboto,Arial,sans-serif', fontSize: '14px', lineHeight: '1.5', color: '#1B1C1F' };
   const H = 'font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#6B6C71;margin:20px 0 6px;font-weight:700';
   const th = 'text-align:left;font-size:12px;color:#6B6C71;font-weight:600;padding:6px;border-bottom:1px solid #E2E2E4';
-  const td = me => `padding:6px;border-bottom:1px solid #EDEDEF;vertical-align:top;${me ? 'background:#FFF6BF;font-weight:600' : ''}`;
+  const td = me => `padding:6px;border-bottom:1px solid #EDEDEF;vertical-align:top;${me ? 'background:#FFF1A8;font-weight:600' : ''}`;
+  const td0 = me => `${td(me)};${me ? 'border-left:5px solid #F2B700' : 'border-left:5px solid transparent'}`;
+  const tuo = me => me ? ` <span style="display:inline-block;font-size:11px;font-weight:700;color:#5C4A00;background:#FFD500;border-radius:8px;padding:0 6px;margin-left:4px">${n === ME ? 'MIA' : 'TUA'}</span>` : '';
+  const det = x => x.det ? `<div style="font-weight:400;font-size:13px;color:#4A4B50;margin-top:2px">${esc(x.det).replace(/^- /gm, '• ').replace(/\n/g, '<br>')}</div>` : '';
   const kv = (k, v) => `<tr><td style="padding:3px 12px 3px 0;color:#6B6C71;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:3px 0">${v}</td></tr>`;
-  const lines = String(d.md || '').split('\n').map(l => l.replace(/!\[[^\]]*\]\([^)]*\)/g, '[immagine]').replace(/<img[^>]*>/gi, '[disegno]')).join('\n');
-  const notesTxt = mdText(lines).trim();
+  const notes = RP.notes ? notesMailHTML(d.md) : '';
+  const nA = myA.length, nD = myD.length, tot = nA + nD, my = n === ME;
+  const what = [nA ? (nA === 1 ? (my ? 'la mia azione' : 'la tua azione') : `${my ? 'le mie' : 'le tue'} ${nA} azioni`) : '', nD ? (nD === 1 ? (nA ? 'la decisione' : (my ? 'la decisione di cui sono responsabile' : 'la decisione di cui sei responsabile')) : `${nA ? 'le' : (my ? 'le mie' : 'le tue')} ${nD} decisioni`) : ''].filter(Boolean).join(' e ');
+  const hint = tot ? `<p style="margin:0 0 10px">${cap(what)} ${tot === 1 ? 'è evidenziata' : 'sono evidenziate'} <span style="background:#FFF1A8;border-left:4px solid #F2B700;padding:0 6px;font-weight:600">in giallo</span> nelle tabelle qui sotto.</p>` : '';
   return `<div style="${st(T)}">
   <p style="margin:0 0 10px">${n === ME ? 'Copia del report inviato ai partecipanti e ai responsabili.' : `Ciao ${esc(first)},`}</p>
   ${n === ME ? '' : `<p style="margin:0 0 10px">${isP ? 'grazie per la partecipazione. Ecco' : 'ti scrivo perché nella riunione qui sotto ti sono state assegnate delle attività. Ecco'} il riepilogo di «${esc(title(m))}».</p>`}
-  <div style="border-left:4px solid #FFD500;background:#FFFBE0;border-radius:8px;padding:10px 14px;margin:14px 0 6px">
-    <div style="font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#5C4A00;margin-bottom:4px">${n === ME ? 'Le mie azioni' : 'Le tue azioni'}${myA.length ? ` (${myA.length})` : ''}</div>
-    ${myA.length ? `<ul style="margin:0;padding-left:18px">${myA.map(a => { const o = (a.resp || []).filter(r => r !== n); return `<li style="margin:4px 0"><b>${esc(a.t)}</b><br><span style="font-size:13px;color:#5E5F64">Data obiettivo: ${esc(fdate(a.due))}${o.length ? ` · insieme a ${esc(o.join(', '))}` : ''}${actDone(a) ? ' · già fatta' : ''}</span></li>`; }).join('')}</ul>` : '<p style="margin:0;color:#7A7B80;font-size:13px">Nessuna azione assegnata.</p>'}
-    ${myD.length ? `<div style="font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#5C4A00;margin:10px 0 4px">Decisioni di cui ${n === ME ? 'sono' : 'sei'} responsabile (${myD.length})</div><ul style="margin:0;padding-left:18px">${myD.map(x => `<li style="margin:4px 0">${esc(x.t)}</li>`).join('')}</ul>` : ''}
-  </div>
+  ${hint}
   <div style="${H}">Dettagli</div>
   <table style="border-collapse:collapse;font-size:14px;color:#1B1C1F">${kv('Quando', `${esc(fday(s))}, ${hm(s)}${e ? '–' + hm(e) : ''}`)}${kv('Dove', esc(d.place || '—'))}${proj && proj.d ? kv('Progetto', esc(proj.d.title || '')) : ''}
     ${kv('Presenti', esc((d.people || []).filter(p => !p.absent).map(p => p.n === ME ? orgName() : p.n).join(', ')))}${(d.people || []).some(p => p.absent) ? kv('Assenti', esc(d.people.filter(p => p.absent).map(p => p.n).join(', '))) : ''}</table>
   <div style="${H}">Decisioni</div>
-  ${(d.dec || []).length ? `<table style="border-collapse:collapse;width:100%;font-size:14px;color:#1B1C1F"><tr><th style="${th}">#</th><th style="${th}">Decisione</th><th style="${th}">Responsabili</th></tr>${d.dec.map((x, i) => { const me = (x.resp || []).includes(n); return `<tr><td style="${td(me)}">${i + 1}</td><td style="${td(me)}">${esc(x.t)}</td><td style="${td(me)}">${esc(names(x.resp))}</td></tr>`; }).join('')}</table>` : '<p style="margin:0;color:#7A7B80">Nessuna decisione.</p>'}
-  <div style="${H}">Tutte le azioni</div>
-  ${(d.act || []).length ? `<table style="border-collapse:collapse;width:100%;font-size:14px;color:#1B1C1F"><tr><th style="${th}">Azione</th><th style="${th}">Responsabili</th><th style="${th}">Data obiettivo</th></tr>${d.act.map(a => { const me = (a.resp || []).includes(n); return `<tr><td style="${td(me)}">${esc(a.t)}${actDone(a) ? ' <i>(fatta)</i>' : ''}</td><td style="${td(me)}">${esc(names(a.resp))}</td><td style="${td(me)};white-space:nowrap">${esc(fdate(a.due))}</td></tr>`; }).join('')}</table>` : '<p style="margin:0;color:#7A7B80">Nessuna azione.</p>'}
-  ${RP.notes && notesTxt ? `<div style="${H}">Appunti</div><div style="white-space:pre-wrap;font-size:13.5px">${esc(notesTxt)}</div>` : ''}
+  ${(d.dec || []).length ? `<table style="border-collapse:collapse;width:100%;font-size:14px;color:#1B1C1F"><tr><th style="${th};border-left:5px solid transparent">#</th><th style="${th}">Decisione</th><th style="${th}">Responsabili</th></tr>${d.dec.map((x, i) => { const me = (x.resp || []).includes(n); return `<tr><td style="${td0(me)}">${i + 1}</td><td style="${td(me)}">${esc(x.t)}${tuo(me)}${det(x)}</td><td style="${td(me)}">${esc(names(x.resp))}</td></tr>`; }).join('')}</table>` : '<p style="margin:0;color:#7A7B80">Nessuna decisione.</p>'}
+  <div style="${H}">Azioni</div>
+  ${(d.act || []).length ? `<table style="border-collapse:collapse;width:100%;font-size:14px;color:#1B1C1F"><tr><th style="${th};border-left:5px solid transparent">Azione</th><th style="${th}">Responsabili</th><th style="${th}">Data obiettivo</th></tr>${d.act.map(a => { const me = (a.resp || []).includes(n); return `<tr><td style="${td0(me)}">${esc(a.t)}${actDone(a) ? ' <i>(fatta)</i>' : ''}${tuo(me)}${det(a)}</td><td style="${td(me)}">${esc(names(a.resp))}</td><td style="${td(me)};white-space:nowrap">${esc(fdate(a.due))}</td></tr>`; }).join('')}</table>` : '<p style="margin:0;color:#7A7B80">Nessuna azione.</p>'}
+  ${notes ? `<div style="${H}">Appunti</div><div style="font-size:13.5px">${notes}</div>` : ''}
   <p style="margin:24px 0 0;padding-top:10px;border-top:1px solid #EDEDEF;font-size:12px;color:#8A8B90">Per correzioni rispondi a questa email: arriva a chi ha organizzato la riunione.<br>Inviato con ZNoteKeeper.</p>
 </div>`;
 }

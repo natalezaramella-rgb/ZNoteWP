@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.3.1
+Stable tag: 2.4.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -138,6 +138,8 @@ vale in Progetti, Attività e Diario ed è salvato cifrato nelle impostazioni.
 
 Dalla 1.20.0 anche i progetti e le loro note e idee hanno gli allegati (fino a 10 MB, cifrati nel browser),
 come attività e pagine del Diario; su PC si possono trascinare i file sul dettaglio.
+
+Versione 2.4.0 (Riunioni e Progetti): più righe selezionate negli appunti (es. una riga e il suo elenco puntato) diventano UNA sola azione o decisione, con le righe successive come dettagli; il responsabile aggiunto a un'azione compare subito; nel report email gli appunti sono formattati (paragrafi, elenchi, titoli) e non c'è più l'elenco «Le tue azioni» in cima: le azioni e decisioni del destinatario sono evidenziate in giallo nelle tabelle; nel dettaglio del progetto le azioni delle riunioni collegate e quelle aggiunte nel progetto stanno in un Kanban per stato (Da fare, In corso, In attesa, Fatta) con gli estremi della riunione, più le decisioni delle riunioni; nell'elenco e nel Kanban dei progetti un pallino numerato indica le azioni ancora aperte.
 
 Versione 2.3.1: scrivendo # in un testo (appunti, titoli, ricerche) compaiono i tag già usati in tutte le funzioni, filtrati mentre scrivi; frecce e Invio per inserirli.
 
