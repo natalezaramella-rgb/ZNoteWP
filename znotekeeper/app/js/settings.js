@@ -16,6 +16,7 @@ import * as Z from './zlock.js';
 import * as G from './gtasks.js';
 import * as V from './vault.js';
 import * as K from './share.js';
+import * as CL from './claude.js';
 import { deriveSecret, PW_ITER } from './crypto.js';
 
 let mailInfo = null;
@@ -40,6 +41,7 @@ export function render(el) {
     el.addEventListener('change', onChange);
     loadLocal().then(() => paint(el));
     G.onInfo(() => { if (el.isConnected && !(el.contains(document.activeElement) && document.activeElement.matches('input[type=email],input[type=text]'))) paint(el); });
+    CL.load(() => { if (el.isConnected) paint(el); });
     if (!S.offline) api('GET', 'mail').then(m => { mailInfo = m; paint(el); }).catch(() => {});
   }
   if (el.contains(document.activeElement) && document.activeElement.matches('input[type=email],input[type=text]')) return;
@@ -81,6 +83,8 @@ function paint(el) {
       </div></div>
 
       <div class="sect"><h3>Google Tasks</h3><div class="card">${gtasksHTML(me, lists)}</div></div>
+
+      <div class="sect"><h3>Claude</h3><div class="card">${CL.settingsHTML()}</div></div>
 
       <div class="sect"><h3>Sicurezza</h3><div class="card">
         ${row('lock', 'Blocco automatico', 'Dopo questo tempo senza attività l\'app si richiude.', `<select id="autolock"><option value="0">Subito</option><option value="1">1 minuto</option><option value="5">5 minuti</option><option value="15">15 minuti</option><option value="60">1 ora</option></select>`)}
@@ -236,6 +240,7 @@ async function onClick(e) {
   const el = b.closest('[data-pane]');
   const a = b.dataset.a;
   try {
+    if (a.startsWith('cl-') && await CL.onAction(a, b, () => paint(el))) return;
     switch (a) {
       case 'lock': app.lock(); break;
       case 'z-on': await Z.enableFlow(); paint(el); break;

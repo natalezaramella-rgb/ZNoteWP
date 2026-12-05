@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.4.6
+Stable tag: 2.5.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -188,3 +188,9 @@ Versione 2.0.0 («I miei secrets»):
 == Disinstallazione ==
 
 Eliminando il plugin dalla pagina Plugin si cancellano tabelle e impostazioni (tutti i dati degli utenti).
+
+Versione 2.5.0: connettore per Claude. Da Impostazioni › Claude copi l'indirizzo del connettore e lo aggiungi in Claude
+(Impostazioni › Connettori › Aggiungi connettore personalizzato): Claude può leggere e scrivere attività, progetti, riunioni e
+pagine del Diario, nelle sezioni e con i permessi che scegli tu. I segreti restano sempre esclusi. Per rispondere a Claude il
+sito custodisce la chiave delle note chiusa con il token di Claude e la apre solo durante le sue richieste; ogni collegamento
+si revoca dalle Impostazioni e ogni richiesta finisce nel registro degli accessi (senza titoli né testi).
