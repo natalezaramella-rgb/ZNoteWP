@@ -117,7 +117,7 @@ class ZNK_Widget
             return self::err('znk_no_device', 'Collegamento scaduto o già usato: ripeti il collegamento da ZNoteKeeper › Impostazioni.', 401);
         }
         $u = get_userdata($dev->user_id);
-        return ['wrapped' => $w['w'], 'name' => $u ? $u->display_name : ''];
+        return ['wrapped' => $w['w'], 'name' => $u ? ZNK_Users::name($u) : ''];
     }
 
     private static function pending($ctx)

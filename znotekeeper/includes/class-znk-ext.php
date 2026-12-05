@@ -120,7 +120,7 @@ class ZNK_Ext
             return self::err('znk_no_device', 'Codice scaduto o già usato: crea un codice nuovo da ZNoteKeeper › Impostazioni.', 401);
         }
         $u = get_userdata($dev->user_id);
-        return ['wrapped' => $w['w'], 'uid' => (int) $dev->user_id, 'name' => $u ? $u->display_name : ''];
+        return ['wrapped' => $w['w'], 'uid' => (int) $dev->user_id, 'name' => $u ? ZNK_Users::name($u) : ''];
     }
 
     private static function pending($ctx)
