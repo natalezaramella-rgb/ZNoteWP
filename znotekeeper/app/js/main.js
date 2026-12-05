@@ -22,6 +22,7 @@ import * as vault from './vault.js';
 import * as zlock from './zlock.js';
 import { importInbox } from './mailin.js';
 import * as gtasks from './gtasks.js';
+import * as claude from './claude.js';
 
 const root = document.getElementById('app');
 const mq = matchMedia('(min-width: 900px)');
@@ -130,6 +131,7 @@ function message(title, html) {
 
 // ---------- avvio ----------
 async function boot() {
+  claude.capture();
   installSprite();
   shell();
   try { settings.applyTheme(); } catch (e) { /* */ }
@@ -203,6 +205,8 @@ async function enter({ readonly, fresh }) {
   startAutolock();
   tasks.scheduleLocalReminders();
   if (!app.readonly) { gtasks.finishConnect().catch(() => {}); setTimeout(() => gtasks.tick(), 3000); }
+  // Claude ha chiesto di collegarsi (?claude=…): ora che l'app è sbloccata, lo chiediamo all'utente.
+  claude.pendingFlow().catch(e => console.warn(e));
 }
 
 async function createDefaults() {
