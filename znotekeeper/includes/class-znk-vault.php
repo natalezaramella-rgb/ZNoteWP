@@ -313,7 +313,7 @@ class ZNK_Vault
     private static function person($uid, $k = null)
     {
         $wp = get_userdata($uid);
-        $o = ['id' => (int) $uid, 'name' => $wp ? $wp->display_name : 'Utente eliminato', 'login' => $wp ? $wp->user_login : ''];
+        $o = ['id' => (int) $uid, 'name' => $wp ? ZNK_Users::name($wp) : 'Utente eliminato', 'login' => $wp ? $wp->user_login : ''];
         if ($k) {
             $o['pub_enc'] = $k->pub_enc;
             $o['pub_sig'] = $k->pub_sig;
@@ -641,7 +641,7 @@ class ZNK_Vault
             ZNK_Users::notify(
                 $mu,
                 'un secret condiviso con te',
-                ($me ? $me->display_name : 'Un utente') . " ha condiviso con te una voce di «I miei secrets».\n\n"
+                ($me ? ZNK_Users::name($me) : 'Un utente') . " ha condiviso con te una voce di «I miei secrets».\n\n"
                 . "La trovi in ZNoteKeeper › I miei secrets › Condivisi con me. Il contenuto è cifrato: si legge solo dall'app, dopo lo sblocco."
             );
         }

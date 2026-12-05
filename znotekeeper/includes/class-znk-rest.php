@@ -155,7 +155,7 @@ class ZNK_REST
         }
         return [
             'user' => [
-                'name' => $wp->display_name,
+                'name' => ZNK_Users::name($wp),
                 'login' => $wp->user_login,
                 'email' => ZNK_Users::mask_email($wp->user_email),
                 'admin' => user_can($wp, 'manage_options'),
@@ -1038,7 +1038,7 @@ class ZNK_REST
             return self::err('znk_wait', 'Hai inviato troppi report nell\'ultima ora. Riprova più tardi.', 429);
         }
         $headers = ['Content-Type: text/html; charset=UTF-8'];
-        $name = $wp ? str_replace(['"', "\r", "\n"], '', $wp->display_name) : '';
+        $name = $wp ? str_replace(['"', "\r", "\n"], '', ZNK_Users::name($wp)) : '';
         if ($mine !== '') {
             $headers[] = 'Reply-To: ' . ($name !== '' ? '"' . $name . '" ' : '') . '<' . $mine . '>';
         }

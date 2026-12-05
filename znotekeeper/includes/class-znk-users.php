@@ -28,6 +28,15 @@ class ZNK_Users
         return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . ZNK_DB::t('users') . ' WHERE user_id = %d', $user_id));
     }
 
+    /** Nome da mostrare: «Nome Cognome» del profilo WordPress se compilati, altrimenti il nome visualizzato (mai la sola login se c'è di meglio). */
+    public static function name($u)
+    {
+        if (!$u || empty($u->ID)) return '';
+        $full = trim(trim((string) get_user_meta($u->ID, 'first_name', true)) . ' ' . trim((string) get_user_meta($u->ID, 'last_name', true)));
+        if ($full !== '') return $full;
+        return (string) $u->display_name;
+    }
+
     public static function is_enabled($user_id)
     {
         $u = self::get($user_id);
@@ -123,7 +132,7 @@ class ZNK_Users
             return;
         }
         $site = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
-        $body = "Ciao {$u->display_name},\n\n"
+        $body = "Ciao " . self::name($u) . ",\n\n"
             . "ti è stato dato accesso a ZNoteKeeper, il diario riservato di $site.\n\n"
             . (get_user_meta($user_id, 'znk_google_sub', true)
                 ? "Aprilo da qui, scegli «Accedi con Google» con lo stesso account che hai usato per la richiesta e poi scegli la tua password delle note:\n"

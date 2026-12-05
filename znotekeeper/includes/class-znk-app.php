@@ -261,7 +261,7 @@ class ZNK_App
         self::head('Collega dispositivo · ZNoteKeeper', '<script type="application/json" id="znk-pair">' . wp_json_encode([
             'nonce' => wp_create_nonce('wp_rest'),
             'enabled' => $enabled,
-            'name' => $u->display_name,
+            'name' => ZNK_Users::name($u),
         ], JSON_HEX_TAG | JSON_HEX_AMP) . '</script>');
         echo '<body><div class="app"><section class="screen lock"><div class="logo">ZN</div>';
         if ($enabled) {

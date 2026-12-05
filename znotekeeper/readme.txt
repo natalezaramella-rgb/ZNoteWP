@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.4.5
+Stable tag: 2.4.6
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -138,6 +138,8 @@ vale in Progetti, Attività e Diario ed è salvato cifrato nelle impostazioni.
 
 Dalla 1.20.0 anche i progetti e le loro note e idee hanno gli allegati (fino a 10 MB, cifrati nel browser),
 come attività e pagine del Diario; su PC si possono trascinare i file sul dettaglio.
+
+Versione 2.4.6: il tuo nome nell'app, nei report delle riunioni e nelle email è «Nome Cognome» del profilo WordPress (se compilati) invece del nome utente.
 
 Versione 2.4.5: sul telefono (e col trackpad su PC) il gesto orizzontale fatto sopra una colonna del Kanban passa da una colonna all'altra; prima funzionava solo partendo dai bordi.
 
