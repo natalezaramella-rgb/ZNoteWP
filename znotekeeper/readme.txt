@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.5.0
+Stable tag: 2.5.1
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -194,3 +194,6 @@ Versione 2.5.0: connettore per Claude. Da Impostazioni › Claude copi l'indiriz
 pagine del Diario, nelle sezioni e con i permessi che scegli tu. I segreti restano sempre esclusi. Per rispondere a Claude il
 sito custodisce la chiave delle note chiusa con il token di Claude e la apre solo durante le sue richieste; ogni collegamento
 si revoca dalle Impostazioni e ogni richiesta finisce nel registro degli accessi (senza titoli né testi).
+
+Versione 2.5.1: dopo un aggiornamento l'app si ricarica da sola appena la nuova versione è pronta (se è già sbloccata lo
+propone), così le novità compaiono subito senza chiudere e riaprire.
