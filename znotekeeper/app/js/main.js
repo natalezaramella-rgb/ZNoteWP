@@ -44,6 +44,18 @@ app.standalone = () => matchMedia('(display-mode: standalone)').matches || match
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(CFG.sw, { scope: new URL('./', CFG.app).pathname }).catch(e => console.warn('SW', e));
   navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'updated') app.updated = true; });
+  // Dopo un aggiornamento del plugin la pagina aperta può avere ancora pezzi della versione vecchia (presi dalla
+  // cache del service worker precedente). Quando subentra quello nuovo si ricarica: subito se l'app è ancora
+  // bloccata, altrimenti lo si propone, per non interrompere chi sta scrivendo.
+  if (navigator.serviceWorker.controller) {
+    let swapped = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swapped) return;
+      swapped = true;
+      if (!S.space) location.reload();
+      else toast('ZNoteKeeper è stato aggiornato.', 'Ricarica', () => location.reload());
+    });
+  }
 }
 
 // Tastiera virtuale su iPhone: l'app segue l'area visibile.
