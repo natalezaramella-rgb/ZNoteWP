@@ -889,12 +889,14 @@ class ZNK_Claude_Tools
     private static function proj_acts($p, ZNK_Claude_Data $data, array $flags)
     {
         $out = [];
+        $keys = [];
         if ($data->can('meetings')) {
             foreach ($data->kind('meetings', 'meeting') as $m) {
                 if ((isset($m['d']['proj']) ? $m['d']['proj'] : '') !== $p['id']) {
                     continue;
                 }
                 foreach ((isset($m['d']['act']) && is_array($m['d']['act']) ? $m['d']['act'] : []) as $a) {
+                    $keys[] = $m['id'] . ':' . (isset($a['id']) ? $a['id'] : '');
                     $out[] = self::meet_act_out($a, $flags, $m);
                 }
             }
@@ -908,7 +910,22 @@ class ZNK_Claude_Tools
             if (!empty($d['due'])) {
                 $o['scadenza'] = $d['due'];
             }
+            $keys[] = $n['id'];
             $out[] = $o;
+        }
+        // Ordine di priorità scelto trascinando nel Kanban (d.aord); le altre in fondo.
+        $ord = isset($p['d']['aord']) && is_array($p['d']['aord']) ? array_flip(array_values($p['d']['aord'])) : [];
+        if ($ord) {
+            $idx = [];
+            foreach ($keys as $i => $k) {
+                $idx[$i] = isset($ord[$k]) ? $ord[$k] : count($ord) + $i;
+            }
+            asort($idx);
+            $sorted = [];
+            foreach (array_keys($idx) as $i) {
+                $sorted[] = $out[$i];
+            }
+            $out = $sorted;
         }
         return $out;
     }

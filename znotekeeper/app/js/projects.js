@@ -38,10 +38,15 @@ const ro = () => !store.canWrite();
 const pacts = id => store.children(id, 'pact');
 /** Tutte le azioni del progetto: { key, m (riunione) | n (azione del progetto), a (dati), st }. */
 export function projActs(id) {
-  return [
+  const all = [
     ...projMeetings(id).flatMap(m => (m.d.act || []).map(a => ({ key: m.id + ':' + a.id, m, a, st: actState(a) }))),
     ...pacts(id).map(n => ({ key: n.id, n, a: n.d, st: AST.some(([k]) => k === n.d.st) ? n.d.st : 'todo' })),
   ];
+  // Ordine scelto trascinando (priorità): d.aord del progetto; le azioni non ancora ordinate vanno in fondo.
+  const p = store.get(id), ord = (p && p.d && p.d.aord) || [];
+  if (!ord.length) return all;
+  const pos = new Map(ord.map((k, i) => [k, i]));
+  return all.map((x, i) => [x, pos.has(x.key) ? pos.get(x.key) : ord.length + i]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
 }
 export const openActs = id => projActs(id).filter(x => x.st !== 'done').length;
 const badgeHTML = id => { const n = openActs(id); return n ? `<span class="pbadge" title="${n} ${n === 1 ? 'azione aperta' : 'azioni aperte'}">${n}</span>` : ''; };
@@ -878,7 +883,7 @@ export function renderDetail(el, id) {
     e.target.value = '';
     toast(`Azione aggiunta in «Da fare»${x.resp.length ? ' · ' + x.resp.join(', ') : ''}${x.due ? ' · obiettivo ' + fmtDue(x.due) : ''}`);
   });
-  bindActDrag(el, id);
+  bindActDrag(el);
   // Gli allegati di una nota aperta appartengono alla nota, gli altri al progetto.
   el.onclick = e => { const o = e.target.closest('[data-owner]'); if (attClick(e, o ? o.dataset.owner : id, openRef)) return; onDetailClick(e, id); };
   bindDropZone(el, () => id);
@@ -1074,7 +1079,8 @@ function actCardHTML(x) {
   const resp = (a.resp || []).map(n => `<span class="pxresp" title="${esc(n)}"><span class="mav sm" style="background:${colorOf(n)}">${esc(ini(n))}</span>${esc(n === ME ? ME : String(n).split(' ')[0])}</span>`).join('');
   const from = x.m ? `<button class="pxfrom" data-a="ameet" data-mid="${x.m.id}" title="Apri la riunione">${ic('users', 'sm')}Riunione «${esc(meetLabel(x.m))}»</button>`
     : `<span class="pxfrom own">${ic('proj', 'sm')}Aggiunta nel progetto</span>`;
-  return `<div class="pxcard ${x.m ? 'meet' : 'own'} ${x.st === 'done' ? 'done' : ''}" data-akey="${esc(x.key)}" ${ro() ? '' : 'draggable="true"'}>
+  return `<div class="pxcard ${x.m ? 'meet' : 'own'} ${x.st === 'done' ? 'done' : ''} ${ro() ? '' : 'canmove'}" data-akey="${esc(x.key)}">
+    ${ro() ? '' : `<span class="pgrab pxgrab" data-adrag aria-label="Trascina per spostare o cambiare priorità">${ic('drag')}</span>`}
     <div class="pxt">${esc(a.t || '')}</div>
     ${a.det ? `<div class="pxdet">${esc(a.det).replace(/^- /gm, '• ').replace(/\n/g, '<br>')}</div>` : ''}
     <div class="pxm">${resp || '<span class="pxnone">Responsabile?</span>'}${a.due ? `<span class="pxdue ${late ? 'late' : ''}">${ic('target', 'sm')}${esc(fmtDue(a.due))}</span>` : ''}</div>
@@ -1089,7 +1095,7 @@ function renderActs(p) {
   $('#pXCount', el).textContent = all.length ? `${open} ${open === 1 ? 'aperta' : 'aperte'} su ${all.length}` : '';
   const box = $('#pActs', el);
   const sig = JSON.stringify(all.map(x => [x.key, x.st, x.a.t, x.a.det, x.a.resp, x.a.due, x.m ? meetLabel(x.m) : ''])) + ro();
-  if (box._sig !== sig && !(PX && PX.key)) {
+  if (box._sig !== sig && !(PX && PX.started)) {
     box._sig = sig;
     box.innerHTML = AST.map(([k, l]) => { const cs = all.filter(x => x.st === k); return `<section class="pxlane ${k}" data-ast-lane="${k}"><header><b>${l}</b><span class="cnt">${cs.length || ''}</span></header>
       <div class="pxbody">${cs.map(actCardHTML).join('') || `<div class="pxempty">${k === 'todo' && !all.length ? 'Le azioni delle riunioni di questo progetto e quelle che scrivi qui sopra.' : 'Trascina qui un\'azione.'}</div>`}</div></section>`; }).join('');
@@ -1110,31 +1116,123 @@ async function moveAct(key, st, pid) {
   const l = AST.find(([k]) => k === st);
   toast(`«${(x.a.t || '').slice(0, 40)}» → ${l ? l[1] : st}`);
 }
+// Trascinamento delle azioni: tra le colonne (stato) e sopra/sotto nella stessa colonna (priorità, salvata in d.aord).
+// Come nel Kanban dei progetti: mouse ovunque sulla scheda, dito/penna sulla maniglia.
 let PX = null;
-function bindActDrag(el, pid) {
-  el.addEventListener('dragstart', e => {
-    const c = e.target.closest && e.target.closest('.pxcard');
-    if (!c) return;
-    PX = { key: c.dataset.akey };
-    e.dataTransfer.effectAllowed = 'move';
-    try { e.dataTransfer.setData('text/plain', c.dataset.akey); } catch (er) { /* */ }
-    setTimeout(() => c.classList.add('dragging'), 0);
+function bindActDrag(el) {
+  if (el._actDrag) return;
+  el._actDrag = true;
+  const clear = () => $$('.pxcard.drop-before,.pxbody.drop-end,.pxlane.over', el).forEach(x => x.classList.remove('drop-before', 'drop-end', 'over'));
+  let raf = 0;
+  const tick = () => {
+    raf = 0;
+    if (!PX || !PX.started) return;
+    let moved = false;
+    const b = $('#pActs', el);
+    if (b && b.scrollWidth > b.clientWidth + 1) {
+      const r = b.getBoundingClientRect(), edge = Math.min(60, r.width / 5);
+      if (PX.x < r.left + edge) { b.scrollLeft -= Math.ceil((r.left + edge - PX.x) / 4); moved = true; }
+      else if (PX.x > r.right - edge) { b.scrollLeft += Math.ceil((PX.x - r.right + edge) / 4); moved = true; }
+    }
+    const sc = $('.scroll', el);
+    if (sc) {
+      const r = sc.getBoundingClientRect(), edge = Math.min(70, r.height / 6);
+      if (PX.y < r.top + edge && sc.scrollTop > 0) { sc.scrollTop -= Math.ceil((r.top + edge - PX.y) / 4); moved = true; }
+      else if (PX.y > r.bottom - edge && sc.scrollTop + sc.clientHeight < sc.scrollHeight) { sc.scrollTop += Math.ceil((PX.y - r.bottom + edge) / 4); moved = true; }
+    }
+    if (moved) { target(); raf = requestAnimationFrame(tick); }
+  };
+  const start = () => {
+    PX.started = true;
+    const r = PX.el.getBoundingClientRect();
+    PX.dx = PX.x0 - r.left; PX.dy = PX.y0 - r.top;
+    const g = PX.el.cloneNode(true);
+    g.classList.add('drag-ghost');
+    g.style.width = r.width + 'px';
+    document.body.appendChild(g);
+    PX.ghost = g;
+    PX.el.classList.add('drag-src');
+    el.classList.add('dragging-on');
+    window.getSelection()?.removeAllRanges();
+    try { el.setPointerCapture(PX.pid); } catch (e) { /* */ }
+  };
+  const target = () => {
+    clear();
+    PX.ghost.style.transform = `translate(${PX.x - PX.dx}px, ${PX.y - PX.dy}px)`;
+    const under = document.elementFromPoint(PX.x, PX.y);
+    let lane = under && under.closest('.pxlane');
+    if (lane && !el.contains(lane)) lane = null;
+    if (!lane) {
+      const lanes = $$('#pActs .pxlane', el);
+      let bd = Infinity;
+      for (const ln of lanes) {
+        const rc = ln.getBoundingClientRect();
+        const ddx = PX.x < rc.left ? rc.left - PX.x : PX.x > rc.right ? PX.x - rc.right : 0;
+        const ddy = PX.y < rc.top ? rc.top - PX.y : PX.y > rc.bottom ? PX.y - rc.bottom : 0;
+        const dd = ddx + ddy;
+        if (dd < bd) { bd = dd; lane = ln; }
+      }
+      if (bd > 120) lane = null;
+    }
+    if (!lane) { PX.target = null; return; }
+    lane.classList.add('over');
+    const rows = $$('.pxbody > .pxcard', lane).filter(x => x !== PX.el);
+    const before = rows.find(x => { const rc = x.getBoundingClientRect(); return PX.y < rc.top + rc.height / 2; });
+    if (before) before.classList.add('drop-before'); else { const body = $('.pxbody', lane); if (body) body.classList.add('drop-end'); }
+    PX.target = { st: lane.dataset.astLane, before: before ? before.dataset.akey : null };
+  };
+  el.addEventListener('pointerdown', e => {
+    if (S.offline || PX || ro() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const h = e.target.closest('[data-adrag]');
+    let src = h ? h.closest('.pxcard') : null;
+    if (!src && e.pointerType === 'mouse' && !e.target.closest('button,input,a,select,textarea,label')) src = e.target.closest('.pxcard.canmove');
+    if (!src || !el.contains(src)) return;
+    if (h) e.preventDefault();
+    PX = { el: src, key: src.dataset.akey, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pid: e.pointerId, started: false };
+    if (h) { start(); target(); }
   });
-  el.addEventListener('dragover', e => {
-    if (!PX) return;
-    const l = e.target.closest('[data-ast-lane]');
-    $$('.pxlane.over', el).forEach(x => { if (x !== l) x.classList.remove('over'); });
-    if (l) { e.preventDefault(); l.classList.add('over'); }
-  });
-  el.addEventListener('drop', e => {
-    if (!PX) return;
-    const l = e.target.closest('[data-ast-lane]');
+  el.addEventListener('pointermove', e => {
+    if (!PX || e.pointerId !== PX.pid) return;
+    PX.x = e.clientX; PX.y = e.clientY;
+    if (!PX.started) { if (Math.hypot(PX.x - PX.x0, PX.y - PX.y0) < 6) return; start(); }
     e.preventDefault();
-    const key = PX.key; PX = null;
-    $$('.pxlane.over', el).forEach(x => x.classList.remove('over'));
-    if (l) moveAct(key, l.dataset.astLane, pid); else app.render();
+    target();
+    if (!raf) raf = requestAnimationFrame(tick);
   });
-  el.addEventListener('dragend', () => { if (PX) { PX = null; $$('.pxlane.over,.pxcard.dragging', el).forEach(x => x.classList.remove('over', 'dragging')); } const b = $('#pActs', el); if (b) b._sig = ''; app.render(); });
+  const end = async e => {
+    if (!PX || (e && e.pointerId !== PX.pid)) return;
+    const d = PX;
+    PX = null;
+    if (!d.started) return;
+    if (e && e.type === 'pointerup') el._actSwallow = true;
+    setTimeout(() => { el._actSwallow = false; }, 0);
+    clear();
+    d.ghost.remove();
+    d.el.classList.remove('drag-src');
+    el.classList.remove('dragging-on');
+    if (e && e.type === 'pointerup' && d.target && P && store.canWrite()) await dropAct(d.key, d.target, P.id);
+    const b = $('#pActs', el); if (b) b._sig = '';
+    app.render();
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  // Dopo un trascinamento col mouse il clic finale non apre nulla.
+  el.addEventListener('click', e => { if (el._actSwallow) { el._actSwallow = false; e.preventDefault(); e.stopPropagation(); } }, true);
+}
+async function dropAct(key, { st, before }, pid) {
+  const x = findAct(key, pid);
+  if (!x) return;
+  const keys = projActs(pid).map(a => a.key);
+  const order = keys.filter(k => k !== key);
+  if (before && order.includes(before)) order.splice(order.indexOf(before), 0, key);
+  else {
+    // in fondo alla colonna di destinazione
+    const inLane = projActs(pid).filter(a => a.st === st && a.key !== key).map(a => a.key);
+    const last = inLane[inLane.length - 1];
+    order.splice(last ? order.indexOf(last) + 1 : order.length, 0, key);
+  }
+  if (JSON.stringify(order) !== JSON.stringify(keys) || !(store.get(pid).d.aord || []).length) store.update(pid, d => { d.aord = order; });
+  if (x.st !== st) await moveAct(key, st, pid);
 }
 function editAct(key, pid) {
   const x = findAct(key, pid);

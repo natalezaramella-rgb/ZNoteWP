@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.5.1
+Stable tag: 2.6.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -197,3 +197,7 @@ si revoca dalle Impostazioni e ogni richiesta finisce nel registro degli accessi
 
 Versione 2.5.1: dopo un aggiornamento l'app si ricarica da sola appena la nuova versione è pronta (se è già sbloccata lo
 propone), così le novità compaiono subito senza chiudere e riaprire.
+
+Versione 2.6.0: nel Kanban delle azioni di un progetto le schede si trascinano tra le colonne e sopra/sotto nella stessa
+colonna per dare la priorità, come nel Kanban dei progetti; l'ordine resta salvato (cifrato) ed è lo stesso che vede Claude.
+Su PC si trascina la scheda con il mouse, sul telefono la maniglia in alto a destra.
