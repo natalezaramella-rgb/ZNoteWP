@@ -52,6 +52,9 @@ public class MainActivity extends Activity {
         root.setPadding(p, p, p, p);
         sv.addView(root);
         setContentView(sv);
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
+        }
         handle(getIntent());
     }
 
@@ -132,9 +135,9 @@ public class MainActivity extends Activity {
 
     private void header() {
         root.removeAllViews();
-        TextView h = text("ZNoteKeeper Widget", 24, TEXT, true);
+        TextView h = text("ZNoteKeeper", 24, TEXT, true);
         root.addView(h);
-        root.addView(text("Le tue attività sulla schermata Home, cifrate come in ZNoteKeeper.", 14, MUTED, false));
+        root.addView(text("Le tue attività sulla schermata Home e in Android Auto, cifrate come in ZNoteKeeper.", 14, MUTED, false));
         if (note != null) {
             TextView n = text(note, 14, ACCENT, false);
             root.addView(n);
@@ -198,7 +201,7 @@ public class MainActivity extends Activity {
         int n = AppWidgetManager.getInstance(this).getAppWidgetIds(new ComponentName(this, TasksWidget.class)).length;
         LinearLayout w = card();
         w.addView(text(n == 0 ? "Aggiungi il widget" : (n == 1 ? "1 widget sulla Home" : n + " widget sulla Home"), 16, TEXT, true));
-        w.addView(text("Tieni premuto su uno spazio vuoto della Home › Widget › ZNoteKeeper Widget. Tocca il nome dell'elenco nel widget per cambiarlo, il cerchio per completare un'attività, «+» per aggiungerne una. Si aggiorna da solo ogni 30 minuti circa.", 14, MUTED, false));
+        w.addView(text("Tieni premuto su uno spazio vuoto della Home › Widget › ZNoteKeeper (Attività ZNoteKeeper). Tocca il nome dell'elenco nel widget per cambiarlo, il cerchio per completare un'attività, «+» per aggiungerne una. Si aggiorna da solo ogni 30 minuti circa.", 14, MUTED, false));
         if (canPin()) w.addView(button("Metti il widget sulla Home", n == 0, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -206,6 +209,8 @@ public class MainActivity extends Activity {
             }
         }));
         root.addView(w);
+
+        root.addView(autoCard(cache));
 
         root.addView(button("Aggiorna ora", false, new View.OnClickListener() {
             @Override
@@ -246,6 +251,70 @@ public class MainActivity extends Activity {
             }
         }));
         root.addView(text("Versione " + BuildInfo.VERSION, 12, MUTED, false));
+    }
+
+    /** Android Auto: dove vanno attività e appunti dettati, permesso notifiche, come attivarlo. */
+    private LinearLayout autoCard(final JSONObject cache) {
+        LinearLayout a = card();
+        a.addView(text("Android Auto", 16, TEXT, true));
+        a.addView(text("In auto: agenda di oggi e domani, «Naviga» verso il luogo delle riunioni, «Fatto» sulle attività, azioni assegnate a te. "
+                + "Promemoria letti ad alta voce (attività all'ora, riunioni 15 minuti prima): rispondi a voce per aggiungere un'attività. "
+                + "«Detta» crea un'attività o un appunto nel Diario.", 14, MUTED, false));
+        final java.util.List<JSONObject> lists = Sync.asList(cache.optJSONArray("lists"));
+        String lid = Voice.listFor(this);
+        JSONObject l = lid != null ? Sync.find(cache, "lists", lid) : null;
+        a.addView(button("Attività dettate in: " + (l != null ? l.optString("title") : "—"), false, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (lists.isEmpty()) return;
+                String[] names = new String[lists.size()];
+                for (int i = 0; i < names.length; i++) names[i] = lists.get(i).optString("title", "Senza titolo");
+                new AlertDialog.Builder(MainActivity.this).setTitle("Elenco per le attività dettate")
+                        .setItems(names, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int i) {
+                                Voice.setList(MainActivity.this, lists.get(i).optString("id"));
+                                paint();
+                            }
+                        }).show();
+            }
+        }));
+        final java.util.List<JSONObject> secs = Agenda.sections(cache);
+        String sid = Voice.sectionFor(this);
+        JSONObject sx = sid != null ? Sync.find(cache, "secs", sid) : null;
+        a.addView(button("Appunti nel Diario in: " + (sx != null ? Agenda.secPath(cache, sx) : "—"), false, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (secs.isEmpty()) {
+                    note = "Nessuna sezione del Diario: tocca «Aggiorna ora» o creane una in ZNoteKeeper.";
+                    paint();
+                    return;
+                }
+                String[] names = new String[secs.size()];
+                for (int i = 0; i < names.length; i++) names[i] = Agenda.secPath(cache, secs.get(i));
+                new AlertDialog.Builder(MainActivity.this).setTitle("Sezione per gli appunti dettati")
+                        .setItems(names, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int i) {
+                                Voice.setSection(MainActivity.this, secs.get(i).optString("id"));
+                                paint();
+                            }
+                        }).show();
+            }
+        }));
+        a.addView(button("Prova la dettatura qui", false, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Voice.prompt(getApplicationContext(), Voice.MODE_TASK);
+                note = "Rispondi al messaggio nella tendina delle notifiche.";
+                paint();
+            }
+        }));
+        a.addView(text("Prima volta: l'app non viene dal Play Store, quindi in Android Auto serve attivare le origini sconosciute. "
+                + "Sul telefono apri Impostazioni › Android Auto, tocca 10 volte «Versione» per attivare le impostazioni sviluppatore, "
+                + "poi dal menu ⋮ › Impostazioni sviluppatore spunta «Origini sconosciute». Scollega e ricollega l'auto: "
+                + "ZNoteKeeper compare tra le app.", 13, MUTED, false));
+        return a;
     }
 
     interface Task {
@@ -301,7 +370,7 @@ public class MainActivity extends Activity {
                     return e.getMessage() != null ? e.getMessage() : "Collegamento non riuscito.";
                 }
             }
-        }, "Collegato! Ora aggiungi il widget alla Home.");
+        }, "Collegato! Ora aggiungi il widget alla Home o usa l'app in Android Auto.");
     }
 
     // AppWidgetManager.requestPinAppWidget esiste da Android 8: chiamata per riflessione (si compila con le API 23).

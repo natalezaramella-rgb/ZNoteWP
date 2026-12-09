@@ -104,7 +104,7 @@ public class TasksWidget extends AppWidgetProvider {
         if (!Store.paired(c)) {
             rv.setTextViewText(R.id.w_title, "ZNoteKeeper");
             rv.setTextViewText(R.id.w_count, "");
-            rv.setTextViewText(R.id.w_empty, "Apri l'app ZNoteKeeper Widget per collegarlo alle tue attività.");
+            rv.setTextViewText(R.id.w_empty, "Apri l'app ZNoteKeeper per collegarlo alle tue attività.");
             PendingIntent open = activity(c, 1, new Intent(c, MainActivity.class));
             rv.setOnClickPendingIntent(R.id.w_empty, open);
             rv.setOnClickPendingIntent(R.id.w_head, open);
