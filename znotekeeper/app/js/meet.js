@@ -14,6 +14,7 @@ import { meetTagsOf } from './tags.js';
 import { tc } from './tagcolor.js';
 import { drawFor, openRef } from './notes.js';
 import { plainDue, toggle as toggleTask } from './tasks.js';
+import * as people from './people.js';
 
 // ---------- dati ----------
 export const ME = 'Io';
@@ -34,39 +35,38 @@ const fday = d => `${GG[d.getDay()]} ${d.getDate()} ${MM[d.getMonth()]} ${d.getF
 const okMail = v => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(String(v || '').trim());
 const ro = () => S.offline || app.readonly;
 
-const contacts = () => { const c = store.settings().contacts; return c && typeof c === 'object' ? c : {}; };
-const entry = n => { const v = contacts()[n]; return typeof v === 'string' ? { email: v, az: '' } : (v && typeof v === 'object' ? { email: v.email || '', az: v.az || '' } : { email: '', az: '' }); };
+// La rubrica è unica (people.js): contatti e aziende cifrati, condivisi con il CRM.
+const contacts = () => people.personMap();
+const entry = n => { const v = contacts()[n]; return v ? { email: v.email || '', az: v.az || '' } : { email: '', az: '' }; };
 export const mailOf = n => n === ME ? '' : entry(n).email;
 const azOf = n => n === ME ? '' : entry(n).az;
-const companies = () => [...new Set(Object.keys(contacts()).map(n => entry(n).az).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+const companies = () => people.companies().map(c => c.d.name).filter(Boolean);
 const hidden = () => new Set(store.settings().contactsDel || []);
 function setMail(n, v) { setPerson(n, n, v, azOf(n)); }
 /** Salva una persona in rubrica (anche rinominandola: aggiorna partecipanti e responsabili in tutte le riunioni). */
 function setPerson(old, n, email, az) {
   if (!store.canWrite()) return n;
   n = String(n || '').trim(); if (!n) return old;
-  store.update('settings', d => {
-    const c = { ...(d.contacts || {}) };
-    if (old && old !== n) delete c[old];
-    c[n] = { email: String(email || '').trim(), az: String(az || '').trim() };
-    d.contacts = c;
-    if (d.contactsDel) d.contactsDel = d.contactsDel.filter(x => x !== n);
-  });
-  if (old && old !== n) {
-    for (const m of meetings()) {
-      const d = m.d;
-      const hit = (d.people || []).some(p => p.n === old) || [...(d.dec || []), ...(d.act || [])].some(x => (x.resp || []).includes(old));
-      if (hit) store.update(m.id, dd => {
-        (dd.people || []).forEach(p => { if (p.n === old) p.n = n; });
-        [...(dd.dec || []), ...(dd.act || [])].forEach(x => { x.resp = (x.resp || []).map(r => r === old ? n : r); });
-      });
-    }
-  }
+  people.savePerson(old, n, email, az);
+  if ((store.settings().contactsDel || []).includes(n)) store.update('settings', d => { d.contactsDel = (d.contactsDel || []).filter(x => x !== n); });
+  if (old && old !== n) renamePerson(old, n);
   return n;
+}
+/** Un nome cambiato in rubrica cambia anche in tutte le riunioni. */
+export function renamePerson(old, n) {
+  for (const m of meetings()) {
+    const d = m.d;
+    const hit = (d.people || []).some(p => p.n === old) || [...(d.dec || []), ...(d.act || [])].some(x => (x.resp || []).includes(old));
+    if (hit) store.update(m.id, dd => {
+      (dd.people || []).forEach(p => { if (p.n === old) p.n = n; });
+      [...(dd.dec || []), ...(dd.act || [])].forEach(x => { x.resp = (x.resp || []).map(r => r === old ? n : r); });
+    });
+  }
 }
 function delPerson(n) {
   if (!store.canWrite()) return;
-  store.update('settings', d => { const c = { ...(d.contacts || {}) }; delete c[n]; d.contacts = c; d.contactsDel = [...new Set([...(d.contactsDel || []), n])]; });
+  people.delPerson(n);
+  store.update('settings', d => { d.contactsDel = [...new Set([...(d.contactsDel || []), n])]; });
 }
 const autoTask = () => store.settings().meetAutoTask !== false;
 /** Tutte le persone conosciute: rubrica, partecipanti e responsabili di tutte le riunioni. */
@@ -164,6 +164,7 @@ export async function setActState(mid, xid, st) {
 }
 /** Azioni e decisioni delle riunioni collegate a un progetto. */
 export function projMeetings(pid) { return meetings().filter(m => m.d.proj === pid); }
+export function personMeetings(name) { return meetings().filter(m => involved(m).includes(name)); }
 export const meetLabel = m => { const s = startOf(m); return `${title(m)} · ${s.getDate()} ${MM[s.getMonth()]} ${s.getFullYear()}`; };
 export { rubrica, colorOf, ini };
 const detHTML = x => x.det ? `<div class="mdet">${esc(x.det).replace(/^- /gm, '• ').replace(/\n/g, '<br>')}</div>` : '';

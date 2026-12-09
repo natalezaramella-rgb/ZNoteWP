@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.7.0
+Stable tag: 3.7.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -202,7 +202,48 @@ Versione 2.6.0: nel Kanban delle azioni di un progetto le schede si trascinano t
 colonna per dare la priorità, come nel Kanban dei progetti; l'ordine resta salvato (cifrato) ed è lo stesso che vede Claude.
 Su PC si trascina la scheda con il mouse, sul telefono la maniglia in alto a destra.
 
-Versione 2.7.0: l'app Android (2.0.0, stessa app del widget) funziona anche in Android Auto. In auto mostra l'agenda di
+Versione 3.0.0: CRM per agenti, prima parte. L'amministratore lo accende per singolo utente in Utenti › ZNoteKeeper › CRM,
+dove imposta anche il superiore (organigramma) e chi gestisce il catalogo. Nel CRM: aziende e contatti cifrati, un contatto
+può stare in più aziende con un ruolo per ognuna. La rubrica è unica: le persone delle Riunioni diventano contatti (la
+vecchia rubrica resta come copia di sicurezza) e la ricerca trova anche aziende e contatti.
+
+Versione 3.1.0: CRM › Importa. Aziende e contatti da Excel (.xlsx), CSV (anche con il punto e virgola), CSV di Google
+Contatti e vCard (.vcf, anche dal telefono). Il file si legge sul dispositivo; colonne riconosciute da sole e modificabili,
+riga delle intestazioni trovata da sola, un'azienda con più referenti e ruoli, niente doppioni (si completano i dati già
+presenti senza sovrascriverli).
+
+Versione 3.2.0: CRM › Catalogo. Prodotti, linee di prodotto e listini condivisi tra gli utenti del CRM e cifrati con una
+chiave di gruppo che il sito non conosce (ogni utente ha una sua coppia di chiavi; chi ha già la chiave la consegna da sola
+ai colleghi nuovi quando apre l'app). Modifica chi ha «gestione catalogo». Listini generali con prezzo e sconto massimo per
+voce, listini cliente con prezzi dedicati (legati per codice cliente o P. IVA). Il responsabile assegna i listini ai suoi
+agenti; ogni agente vede solo i suoi. Importazione dei prodotti da Excel o CSV.
+
+Versione 3.3.0: CRM › Oggi, Agenda e Opportunità. Appuntamenti e visite (esito e prossimo passo), frequenza di visita per
+azienda o per categoria (A 30, B 60, C 90 giorni), cruscotto con clienti da visitare, cose da riprendere e pipeline.
+Opportunità per anno (tendina in alto; anno = data di chiusura, o data obiettivo se aperta), Kanban per fase con
+trascinamento, data di vittoria o perdita impostata da sola al cambio di fase, motivo della perdita. Righe miste nella
+stessa opportunità: prodotti del catalogo con il prezzo del listino (cliente o generale, sconto fino al massimo della voce,
+prezzo non modificabile), progetti dalla sezione Progetti e righe libere; senza righe vale il valore stimato.
+
+Versione 3.4.0: CRM › Giro. Per ogni giornata: appuntamenti a orario fisso più tappe libere (clienti scelti o suggeriti
+tra quelli da visitare), partenza, ora, durata visita e ritorno. Con la chiave Google Maps (Utenti › ZNoteKeeper › CRM;
+API Geocoding, Routes e Maps Static, limitata al sito) calcola posizioni (salvate cifrate nella scheda), tempi reali di
+guida e l'ordine migliore rispettando gli orari fissi, con mappa. «Fissa le tappe in agenda» crea gli appuntamenti agli
+orari stimati. Senza chiave si ordinano le tappe a mano; in entrambi i casi «Apri in Google Maps» avvia la navigazione.
+
+Versione 3.5.0: CRM › calendario. Ogni agente collega da Agenda il suo Google Calendar o Microsoft 365. Gli appuntamenti
+del CRM diventano eventi (con orario, durata e luogo; senza ora = giornata intera; visite fatte con ✓), uno spostamento fatto
+sul calendario torna nel CRM, un appuntamento annullato o eliminato toglie l'evento, e gli altri impegni del calendario
+compaiono in agenda come «occupato». Sincronizzazione nel browser (ogni 3 minuti e subito dopo una modifica); il sito fa
+solo da ponte per i token. Google usa il client OAuth di Google Tasks (serve anche Google Calendar API); Microsoft 365
+richiede un'app registrata in Microsoft Entra, da inserire in Utenti › ZNoteKeeper › CRM.
+
+Versione 3.6.0: CRM › organigramma e obiettivi. Ogni agente con un superiore condivide in automatico (cifrato con la chiave
+del CRM, leggibile solo da chi gli sta sopra) appuntamenti e opportunità. Il superiore assegna a ogni agente l'obiettivo
+annuo: totale e, facoltativi, per linea di prodotto (categoria del catalogo) e per i progetti. «Squadra» mostra la classifica
+dell'anno (obiettivo, vinto, raggiungimento, pipeline, visite) e, toccando un agente, il dettaglio per voce, opportunità,
+agenda, ultime visite e listini assegnati. «Obiettivi» mostra all'agente il suo raggiungimento, anche nel cruscotto Oggi.
+Versione 3.7.0: l'app Android (2.0.0, stessa app del widget) funziona anche in Android Auto. In auto mostra l'agenda di
 oggi e domani (attività con data e riunioni), «Naviga» apre Google Maps o Waze verso il luogo della riunione, «Fatto»
 spunta un'attività, e un elenco delle azioni assegnate a te nelle riunioni e nei progetti. I promemoria (attività all'ora,
 riunioni 15 minuti prima con il luogo) vengono letti ad alta voce: rispondendo a voce si aggiunge un'attività. «Detta»

@@ -20,6 +20,7 @@ export function tagsOf(it) {
     case 'task': return taskTagsOf(it.d);
     case 'project': return projTagsOf(it);
     case 'meeting': return meetTagsOf(it.d);
+    case 'company': case 'contact': case 'opp': return uniq([...(it.d.tags || []), ...tagsIn(it.d.notes || '')]);
     default: return [];
   }
 }

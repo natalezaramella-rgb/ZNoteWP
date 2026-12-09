@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
  */
 class ZNK_App
 {
-    const ROUTES = ['app', 'sw', 'manifest', 'pair', 'recover', 'google', 'login'];
+    const ROUTES = ['app', 'sw', 'manifest', 'pair', 'recover', 'google', 'microsoft', 'login'];
 
     public static function init()
     {
@@ -43,6 +43,7 @@ class ZNK_App
         add_rewrite_rule('^znotekeeper/pair/?$', 'index.php?znk=pair', 'top');
         add_rewrite_rule('^znotekeeper/recover/?$', 'index.php?znk=recover', 'top');
         add_rewrite_rule('^znotekeeper/google/?$', 'index.php?znk=google', 'top');
+        add_rewrite_rule('^znotekeeper/microsoft/?$', 'index.php?znk=microsoft', 'top');
         add_rewrite_rule('^znotekeeper/login/?$', 'index.php?znk=login', 'top');
     }
 
@@ -57,7 +58,7 @@ class ZNK_App
         if (self::pretty()) {
             return home_url('/znotekeeper/' . $path);
         }
-        $map = ['' => 'app', 'pair/' => 'pair', 'recover/' => 'recover', 'google/' => 'google', 'login/' => 'login', 'sw.js' => 'sw', 'manifest.webmanifest' => 'manifest'];
+        $map = ['' => 'app', 'pair/' => 'pair', 'recover/' => 'recover', 'google/' => 'google', 'microsoft/' => 'microsoft', 'login/' => 'login', 'sw.js' => 'sw', 'manifest.webmanifest' => 'manifest'];
         return add_query_arg('znk', isset($map[$path]) ? $map[$path] : 'app', home_url('/'));
     }
 
@@ -77,7 +78,7 @@ class ZNK_App
         header('Referrer-Policy: no-referrer');
         header('X-Frame-Options: DENY');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://tasks.googleapis.com; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://maps.googleapis.com; connect-src 'self' https://tasks.googleapis.com https://maps.googleapis.com https://routes.googleapis.com https://www.googleapis.com https://graph.microsoft.com; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     }
 
     public static function asset($rel)
@@ -95,7 +96,7 @@ class ZNK_App
             'vendor/turndown-plugin-gfm.js',
             'js/main.js', 'js/db.js', 'js/crypto.js', 'js/api.js', 'js/store.js', 'js/ui.js', 'js/md.js',
             'js/editor.js', 'js/draw.js', 'js/notes.js', 'js/tasks.js', 'js/search.js', 'js/settings.js',
-            'js/lock.js', 'js/zip.js', 'js/datepicker.js', 'js/icons.js', 'js/mailin.js', 'js/transfer.js', 'js/ctx.js', 'js/access.js', 'js/secrets.js', 'js/vault.js', 'js/share.js', 'js/mfa.js', 'js/zlock.js', 'js/ntree.js', 'js/struct.js', 'js/attach.js', 'js/gtasks.js', 'js/projects.js', 'js/tagcolor.js', 'js/meet.js', 'js/tags.js', 'js/tagsugg.js', 'js/claude.js', 'vault.css', 'meet.css',
+            'js/lock.js', 'js/zip.js', 'js/datepicker.js', 'js/icons.js', 'js/mailin.js', 'js/transfer.js', 'js/ctx.js', 'js/access.js', 'js/secrets.js', 'js/vault.js', 'js/share.js', 'js/mfa.js', 'js/zlock.js', 'js/ntree.js', 'js/struct.js', 'js/attach.js', 'js/gtasks.js', 'js/projects.js', 'js/tagcolor.js', 'js/meet.js', 'js/tags.js', 'js/tagsugg.js', 'js/claude.js', 'js/people.js', 'js/crm.js', 'js/crm-core.js', 'js/crm-people.js', 'js/crm-import.js', 'js/sheet.js', 'js/crm-shared.js', 'js/crm-catalog.js', 'js/crm-sales.js', 'js/crm-trip.js', 'js/crm-cal.js', 'js/crm-team.js', 'vault.css', 'meet.css', 'crm.css',
             'icons/logo.svg', 'icons/logo-light.svg', 'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/badge-96.png',
         ];
     }
@@ -108,6 +109,7 @@ class ZNK_App
             'app' => self::url(''),
             'pair' => self::url('pair/'),
             'google' => self::url('google/'),
+            'microsoft' => self::url('microsoft/'),
             'sw' => self::url('sw.js'),
             'assets' => ZNK_URL . 'app/',
             'site' => wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES),
@@ -135,6 +137,7 @@ class ZNK_App
         echo '<link rel="stylesheet" href="' . esc_url(self::asset('app.css')) . '">';
         echo '<link rel="stylesheet" href="' . esc_url(self::asset('vault.css')) . '">';
         echo '<link rel="stylesheet" href="' . esc_url(self::asset('meet.css')) . '">';
+        echo '<link rel="stylesheet" href="' . esc_url(self::asset('crm.css')) . '">';
         if ($style !== '') {
             // aspetto del sito (colori e caratteri del tema): valori già validati da ZNK_Style
             echo '<style id="znk-style">' . str_replace('</', '<\\/', $style) . '</style>';
@@ -397,6 +400,11 @@ class ZNK_App
     public static function route_google()
     {
         ZNK_GTasks::route_callback();
+    }
+
+    public static function route_microsoft()
+    {
+        ZNK_Cal::route_callback();
     }
 
     public static function route_recover()

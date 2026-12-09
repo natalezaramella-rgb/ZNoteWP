@@ -136,6 +136,12 @@ class ZNK_GTasks
             ZNK_GLogin::callback();
             return;
         }
+        self::callback_page('Google');
+    }
+
+    /** Pagina che passa codice e stato del consenso all'app (BroadcastChannel/localStorage) e si chiude. */
+    public static function callback_page($title)
+    {
         nocache_headers();
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: no-referrer');
@@ -143,9 +149,9 @@ class ZNK_GTasks
         header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
         header('Content-Type: text/html; charset=utf-8');
         echo '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
-        echo '<meta name="robots" content="noindex,nofollow"><title>Google Tasks · ZNoteKeeper</title>';
+        echo '<meta name="robots" content="noindex,nofollow"><title>' . esc_html($title) . ' · ZNoteKeeper</title>';
         echo '<link rel="stylesheet" href="' . esc_url(ZNK_App::asset('app.css')) . '"></head>';
-        echo '<body><div class="app"><section class="screen lock"><div class="logo">ZN</div><h2>Google Tasks</h2><p id="msg">Un attimo…</p>';
+        echo '<body><div class="app"><section class="screen lock"><div class="logo">ZN</div><h2>' . esc_html($title) . '</h2><p id="msg">Un attimo…</p>';
         echo '<a class="btn ghost" id="go" href="' . esc_url(ZNK_App::url('')) . '" hidden>Torna a ZNoteKeeper</a>';
         echo '</section></div><script src="' . esc_url(ZNK_App::asset('js/gcb.js')) . '"></script></body></html>';
     }

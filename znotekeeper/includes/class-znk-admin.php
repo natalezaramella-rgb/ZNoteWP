@@ -163,7 +163,7 @@ class ZNK_Admin
             return;
         }
         global $wpdb;
-        $tab = isset($_GET['tab']) && in_array($_GET['tab'], ['mail', 'style', 'gtasks', 'glogin'], true) ? $_GET['tab'] : 'users';
+        $tab = isset($_GET['tab']) && in_array($_GET['tab'], ['mail', 'style', 'gtasks', 'glogin', 'crm'], true) ? $_GET['tab'] : 'users';
         $msgs = [
             'enabled' => 'Utente abilitato. Riceverà un\'email di invito.',
             'disabled' => 'Utente disabilitato: i suoi dispositivi sono stati scollegati. I dati restano cifrati.',
@@ -174,6 +174,7 @@ class ZNK_Admin
             'stylesaved' => 'Aspetto salvato. Gli utenti lo vedono alla prossima apertura dell\'app (a volte serve ricaricare due volte).',
             'checked' => 'Controllo della casella eseguito.',
             'nouser' => 'Utente non trovato.',
+            'crmsaved' => 'Impostazioni del CRM salvate. Gli utenti le vedono alla prossima apertura dell\'app.',
             'gsaved' => 'Impostazioni di Google Tasks salvate.',
             'gbad' => 'ID o segreto del client non validi: copiali di nuovo da Google Cloud.',
             'glsaved' => 'Impostazioni dell\'accesso con Google salvate.',
@@ -193,8 +194,15 @@ class ZNK_Admin
         echo '<a class="nav-tab ' . ($tab === 'mail' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=mail')) . '">Email → nota</a>';
         echo '<a class="nav-tab ' . ($tab === 'style' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=style')) . '">Aspetto</a>';
         echo '<a class="nav-tab ' . ($tab === 'gtasks' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=gtasks')) . '">Google Tasks</a>';
+        echo '<a class="nav-tab ' . ($tab === 'crm' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=crm')) . '">CRM</a>';
         $gn = ZNK_GLogin::pending_count();
         echo '<a class="nav-tab ' . ($tab === 'glogin' ? 'nav-tab-active' : '') . '" href="' . esc_url(admin_url('users.php?page=znotekeeper&tab=glogin')) . '">Accesso con Google' . ($gn ? ' (' . (int) $gn . ')' : '') . '</a></nav>';
+
+        if ($tab === 'crm') {
+            ZNK_Crm::admin_tab();
+            echo '</div>';
+            return;
+        }
 
         if ($tab === 'glogin') {
             ZNK_GLogin::admin_tab();
