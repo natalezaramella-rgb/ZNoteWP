@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.3.0
+Stable tag: 3.4.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -224,3 +224,9 @@ Opportunità per anno (tendina in alto; anno = data di chiusura, o data obiettiv
 trascinamento, data di vittoria o perdita impostata da sola al cambio di fase, motivo della perdita. Righe miste nella
 stessa opportunità: prodotti del catalogo con il prezzo del listino (cliente o generale, sconto fino al massimo della voce,
 prezzo non modificabile), progetti dalla sezione Progetti e righe libere; senza righe vale il valore stimato.
+
+Versione 3.4.0: CRM › Giro. Per ogni giornata: appuntamenti a orario fisso più tappe libere (clienti scelti o suggeriti
+tra quelli da visitare), partenza, ora, durata visita e ritorno. Con la chiave Google Maps (Utenti › ZNoteKeeper › CRM;
+API Geocoding, Routes e Maps Static, limitata al sito) calcola posizioni (salvate cifrate nella scheda), tempi reali di
+guida e l'ordine migliore rispettando gli orari fissi, con mappa. «Fissa le tappe in agenda» crea gli appuntamenti agli
+orari stimati. Senza chiave si ordinano le tappe a mano; in entrambi i casi «Apri in Google Maps» avvia la navigazione.
