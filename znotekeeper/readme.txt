@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -48,7 +48,7 @@ mostra un elenco di attività, le spunta (anche le ricorrenti, creando la succes
   il sito la consegna una volta sola entro 15 minuti. Sul telefono resta cifrata con una chiave del Keystore di Android.
 * Il collegamento del widget legge solo elenchi e attività e scrive solo spunte e attività nuove: non vede pagine,
   segreti né impostazioni e non può usare le altre funzioni dell'API. Si scollega da Impostazioni › Sicurezza › Dispositivi collegati.
-* Sorgenti e build in android-widget/ del repository (build.sh). L'APK va firmato sempre con la stessa chiave.
+* Sorgenti in android-widget/ del repository: si compila con Gradle (gradlew assembleRelease, serve Google Maven per Android Auto). L'APK va firmato sempre con la stessa chiave.
 
 == Email → nota ==
 
@@ -201,3 +201,10 @@ propone), così le novità compaiono subito senza chiudere e riaprire.
 Versione 2.6.0: nel Kanban delle azioni di un progetto le schede si trascinano tra le colonne e sopra/sotto nella stessa
 colonna per dare la priorità, come nel Kanban dei progetti; l'ordine resta salvato (cifrato) ed è lo stesso che vede Claude.
 Su PC si trascina la scheda con il mouse, sul telefono la maniglia in alto a destra.
+
+Versione 2.7.0: l'app Android (2.0.0, stessa app del widget) funziona anche in Android Auto. In auto mostra l'agenda di
+oggi e domani (attività con data e riunioni), «Naviga» apre Google Maps o Waze verso il luogo della riunione, «Fatto»
+spunta un'attività, e un elenco delle azioni assegnate a te nelle riunioni e nei progetti. I promemoria (attività all'ora,
+riunioni 15 minuti prima con il luogo) vengono letti ad alta voce: rispondendo a voce si aggiunge un'attività. «Detta»
+crea un'attività o un appunto nel Diario. Il collegamento dell'app ora legge anche riunioni, progetti e nomi delle sezioni
+del Diario e può creare solo pagine nuove; mai segreti, allegati, disegni o modifiche ai contenuti esistenti.

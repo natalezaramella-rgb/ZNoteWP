@@ -79,10 +79,14 @@ final class Sync {
             byte[] mk = Store.mk(c);
             if (mk == null) return "Chiave non disponibile: collega di nuovo il widget.";
             try {
-                JSONObject r = call(c, "GET", "widget/tasks", null);
+                JSONObject r = call(c, "GET", "widget/tasks?car=1", null);
                 JSONArray items = r.getJSONArray("items");
                 JSONArray lists = new JSONArray();
                 JSONArray tasks = new JSONArray();
+                JSONArray meetings = new JSONArray();
+                JSONArray projects = new JSONArray();
+                JSONArray pacts = new JSONArray();
+                JSONArray secs = new JSONArray();
                 int bad = 0;
                 for (int i = 0; i < items.length(); i++) {
                     JSONObject it = items.getJSONObject(i);
@@ -94,7 +98,9 @@ final class Sync {
                         bad++;
                         continue;
                     }
-                    if ("list".equals(it.optString("kind"))) {
+                    String kind = it.optString("kind");
+                    if (car(kind, id, it, d, meetings, projects, pacts, secs)) continue;
+                    if ("list".equals(kind)) {
                         lists.put(new JSONObject().put("id", id).put("title", d.optString("title", "Senza titolo"))
                                 .put("sort", it.optDouble("sort", 0)).put("created", it.optString("created_at", "")));
                     } else {
@@ -108,9 +114,11 @@ final class Sync {
                     Store.setSynced(c, m);
                     return m;
                 }
-                Store.saveCache(c, new JSONObject().put("lists", sorted(lists)).put("tasks", tasks));
+                Store.saveCache(c, new JSONObject().put("lists", sorted(lists)).put("tasks", tasks)
+                        .put("meetings", meetings).put("projects", projects).put("pacts", pacts).put("secs", sorted(secs)));
                 Store.setSynced(c, null);
                 TasksWidget.updateAll(c);
+                Voice.schedule(c);
                 return null;
             } catch (Api.Err e) {
                 if (!"offline".equals(e.code) && !e.unlinked()) Store.setSynced(c, e.getMessage());
@@ -119,6 +127,54 @@ final class Sync {
             } catch (Exception e) {
                 return "Dati non leggibili.";
             }
+        }
+    }
+
+    /** Android Auto: tiene solo i campi che servono in auto (agenda, luogo, azioni, nomi delle sezioni del Diario). */
+    private static boolean car(String kind, String id, JSONObject it, JSONObject d, JSONArray meetings, JSONArray projects,
+                               JSONArray pacts, JSONArray secs) throws Exception {
+        if ("meeting".equals(kind)) {
+            JSONArray acts = new JSONArray();
+            for (JSONObject a : asList(d.optJSONArray("act"))) {
+                acts.put(new JSONObject().put("t", a.optString("t")).put("resp", a.optJSONArray("resp") != null ? a.optJSONArray("resp") : new JSONArray())
+                        .put("due", a.optString("due", "")).put("done", a.optBoolean("done")).put("st", a.optString("st", ""))
+                        .put("task", a.optString("task", "")));
+            }
+            meetings.put(new JSONObject().put("id", id).put("title", d.optString("title", "")).put("start", d.optString("start", ""))
+                    .put("place", d.optString("place", "")).put("proj", d.optString("proj", "")).put("act", acts));
+            return true;
+        }
+        if ("project".equals(kind)) {
+            projects.put(new JSONObject().put("id", id).put("title", d.optString("title", "")).put("status", d.optString("status", "")));
+            return true;
+        }
+        if ("pact".equals(kind)) {
+            pacts.put(new JSONObject().put("id", id).put("parent", it.optString("parent_id", "")).put("t", d.optString("t"))
+                    .put("resp", d.optJSONArray("resp") != null ? d.optJSONArray("resp") : new JSONArray())
+                    .put("due", d.optString("due", "")).put("st", d.optString("st", "todo")));
+            return true;
+        }
+        if ("notebook".equals(kind) || "group".equals(kind) || "section".equals(kind)) {
+            secs.put(new JSONObject().put("id", id).put("kind", kind).put("parent", it.optString("parent_id", ""))
+                    .put("title", d.optString("title", "")).put("sort", it.optDouble("sort", 0)).put("created", it.optString("created_at", "")));
+            return true;
+        }
+        return false;
+    }
+
+    /** Appunto dettato in auto: nuova pagina in fondo alla sezione scelta del Diario. */
+    static String addPage(Context c, String sectionId, String title, String md) {
+        byte[] mk = Store.mk(c);
+        if (mk == null) return "App non collegata.";
+        try {
+            String id = UUID.randomUUID().toString();
+            JSONObject d = new JSONObject().put("title", title).put("md", md);
+            JSONArray ops = new JSONArray();
+            ops.put(new JSONObject().put("id", id).put("kind", "page").put("parent_id", sectionId)
+                    .put("sort", (double) (System.currentTimeMillis() / 1000)).put("data", Crypto.encItem(mk, id, d.toString())));
+            return send(c, ops);
+        } catch (Exception e) {
+            return "Non riuscito.";
         }
     }
 

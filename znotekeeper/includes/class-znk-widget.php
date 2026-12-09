@@ -17,6 +17,12 @@ if (!defined('ABSPATH')) {
  * - non riceve mai una sessione di sblocco: le altre chiamate dell'API le sono
  *   negate (ZNK_REST::r e ZNK_Auth::session_from_request).
  * Si scollega da Impostazioni › Dispositivi collegati come ogni altro dispositivo.
+ *
+ * Android Auto (2.7.0): con ?car=1 la stessa app legge anche riunioni, progetti e
+ * azioni dei progetti (agenda in auto, «Naviga» verso il luogo, azioni assegnate) e
+ * i nomi di taccuini/gruppi/sezioni del Diario; può creare SOLO pagine nuove dentro
+ * una sezione esistente (appunti dettati in auto). Mai segreti, accessi, allegati,
+ * disegni, impostazioni, né modifiche a pagine, riunioni o progetti esistenti.
  */
 class ZNK_Widget
 {
@@ -133,7 +139,8 @@ class ZNK_Widget
         }
         $u = $ctx['user'];
         $t = ZNK_DB::t('items');
-        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE user_id = %d AND purged = 0 AND deleted_at IS NULL AND kind IN ('list','task')", $u->user_id));
+        $kinds = $req->get_param('car') ? "'list','task','meeting','project','pact','notebook','group','section'" : "'list','task'";
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE user_id = %d AND purged = 0 AND deleted_at IS NULL AND kind IN ($kinds)", $u->user_id));
         $items = [];
         foreach ($rows as $r) {
             $items[] = ZNK_REST::out_item($r);
@@ -141,7 +148,7 @@ class ZNK_Widget
         return ['seq' => (int) $u->seq, 'items' => $items];
     }
 
-    /** Solo attività: spunta (completata / da fare) e creazione di nuove. */
+    /** Attività: spunta (completata / da fare) e creazione di nuove. Pagine: solo nuove, dentro una sezione (appunti dall'auto). */
     public static function items($req, $ctx)
     {
         global $wpdb;
@@ -160,8 +167,25 @@ class ZNK_Widget
             }
             $id = $op['id'];
             $cur = $wpdb->get_row($wpdb->prepare("SELECT kind, deleted_at, purged FROM $t WHERE user_id = %d AND id = %s", $uid, $id));
-            $clean = ['kind' => 'task'];
-            if ($cur) {
+            $page = isset($op['kind']) && $op['kind'] === 'page';
+            $clean = ['kind' => $page ? 'page' : 'task'];
+            if ($cur && $page) {
+                $out[] = ['id' => $id, 'error' => 'znk_scope', 'message' => 'Non consentito.'];
+                continue;
+            }
+            if ($page) {
+                $par = isset($op['parent_id']) && is_string($op['parent_id']) ? $op['parent_id'] : '';
+                $pk = $par !== '' ? $wpdb->get_var($wpdb->prepare("SELECT kind FROM $t WHERE user_id = %d AND id = %s AND purged = 0 AND deleted_at IS NULL", $uid, $par)) : null;
+                if ($pk !== 'section' || !isset($op['data']) || !is_string($op['data']) || strpos($op['data'], 'v1.') !== 0 || strlen($op['data']) > 200000) {
+                    $out[] = ['id' => $id, 'error' => 'znk_bad', 'message' => 'Dati non validi.'];
+                    continue;
+                }
+                $clean['parent_id'] = $par;
+                $clean['data'] = $op['data'];
+                if (isset($op['sort']) && is_numeric($op['sort'])) {
+                    $clean['sort'] = $op['sort'];
+                }
+            } elseif ($cur) {
                 if ($cur->kind !== 'task' || $cur->deleted_at || (int) $cur->purged) {
                     $out[] = ['id' => $id, 'error' => 'znk_scope', 'message' => 'Non consentito.'];
                     continue;

@@ -1,0 +1,49 @@
+// App Android di ZNoteKeeper: widget delle attività + Android Auto (2.0.0).
+// Si compila con Gradle (serve Google Maven per androidx.car.app). La firma NON sta qui:
+// si costruisce l'APK «release» non firmato e lo si firma con la chiave dell'app (mai nel repository).
+//   gradlew assembleRelease  →  build/outputs/apk/release/*-release-unsigned.apk
+plugins {
+    id 'com.android.application' version '8.13.0'
+}
+
+android {
+    namespace 'it.zaramella.znotekeeper'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'it.zaramella.znotekeeper'
+        minSdk 23
+        targetSdk 34
+        versionCode 3
+        versionName '2.0.0'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.car.app:app:1.4.0'
+    implementation 'androidx.core:core:1.13.1'
+}

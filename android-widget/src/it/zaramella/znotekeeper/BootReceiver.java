@@ -10,6 +10,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Store.paired(c)) {
             RefreshJob.schedule(c);
             TasksWidget.updateAll(c);
+            Voice.schedule(c);
         }
     }
 }
