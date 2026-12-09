@@ -7,14 +7,18 @@ import { crmInfo, go } from './crm-core.js';
 import * as cp from './crm-people.js';
 import { renderImport } from './crm-import.js';
 import { renderCatalog } from './crm-catalog.js';
+import { renderToday, renderAgenda, renderOpps } from './crm-sales.js';
 
 /**
  * Sezioni del CRM. kind 'split' = elenco + scheda; 'page' = pagina unica.
  * bar: posto nella barra in basso del telefono (le altre vanno in «Altro»).
  */
 export const SUBS = [
+  { id: 'oggi', label: 'Oggi', icon: 'home', kind: 'page', page: el => renderToday(el), bar: 1 },
+  { id: 'agenda', label: 'Agenda', icon: 'cal', kind: 'page', page: el => renderAgenda(el), bar: 2 },
   { id: 'aziende', label: 'Clienti', long: 'Aziende', icon: 'bld', kind: 'split', list: cp.renderCoList, detail: cp.renderCompany, dkind: 'company', bar: 4 },
-  { id: 'contatti', label: 'Contatti', icon: 'person', kind: 'split', list: cp.renderCtList, detail: cp.renderContact, dkind: 'contact', bar: 5 },
+  { id: 'contatti', label: 'Contatti', icon: 'person', kind: 'split', list: cp.renderCtList, detail: cp.renderContact, dkind: 'contact' },
+  { id: 'opp', label: 'Opportunità', icon: 'euro', kind: 'page', page: (el, id) => renderOpps(el, id) },
   { id: 'catalogo', label: 'Catalogo', icon: 'box', kind: 'page', page: (el, id) => renderCatalog(el, id) },
   { id: 'import', label: 'Importa', icon: 'upload', kind: 'page', page: el => renderImport(el) },
 ];
@@ -66,7 +70,8 @@ export function render(el) {
   const bs = barSubs();
   $('.cbar', el).innerHTML = bs.map(x => `<button data-cv="${x.id}" aria-current="${x.id === s.id}"><span class="pill">${ic(x.icon)}</span>${esc(x.label)}</button>`).join('')
     + `<button data-cv="more" aria-current="${!bs.some(x => x.id === s.id)}"><span class="pill">${ic('more')}</span>Altro</button>`;
-  const list = $('.clist', el), det = $('.cdet', el), page = $('.cpage', el);
+  const list = $('.clist', el), det = $('.cdet', el);
+  let page = $('.cpage', el);
   const root = $('.crm', el);
   root.classList.toggle('split', s.kind === 'split');
   root.classList.toggle('has-det', !!id);
@@ -85,7 +90,12 @@ export function render(el) {
   } else {
     list.hidden = det.hidden = true; list._kind = null;
     page.hidden = false;
-    if (page._sub !== s.id) { page._sub = s.id; page._sig = null; page.innerHTML = ''; page._bound = false; }
+    if (page._sub !== s.id) {
+      // Ogni sezione lega i suoi eventi al pannello: cambiando sezione si parte da un pannello nuovo.
+      if (page._flush) page._flush();
+      const np = page.cloneNode(false); page.replaceWith(np); page = np;
+      page._sub = s.id;
+    }
     s.page(page, id);
   }
   return desk || !(id && s.kind === 'split') && !s.full;

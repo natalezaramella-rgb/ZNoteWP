@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.2.0
+Stable tag: 3.3.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -217,3 +217,10 @@ chiave di gruppo che il sito non conosce (ogni utente ha una sua coppia di chiav
 ai colleghi nuovi quando apre l'app). Modifica chi ha «gestione catalogo». Listini generali con prezzo e sconto massimo per
 voce, listini cliente con prezzi dedicati (legati per codice cliente o P. IVA). Il responsabile assegna i listini ai suoi
 agenti; ogni agente vede solo i suoi. Importazione dei prodotti da Excel o CSV.
+
+Versione 3.3.0: CRM › Oggi, Agenda e Opportunità. Appuntamenti e visite (esito e prossimo passo), frequenza di visita per
+azienda o per categoria (A 30, B 60, C 90 giorni), cruscotto con clienti da visitare, cose da riprendere e pipeline.
+Opportunità per anno (tendina in alto; anno = data di chiusura, o data obiettivo se aperta), Kanban per fase con
+trascinamento, data di vittoria o perdita impostata da sola al cambio di fase, motivo della perdita. Righe miste nella
+stessa opportunità: prodotti del catalogo con il prezzo del listino (cliente o generale, sconto fino al massimo della voce,
+prezzo non modificabile), progetti dalla sezione Progetti e righe libere; senza righe vale il valore stimato.

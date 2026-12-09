@@ -175,6 +175,7 @@ function bind(el) {
     }
     if (t.dataset.addp !== undefined && t.value.trim()) {
       const k = norm(t.value);
+      t.value = '';
       const p = products().find(x => norm(prodLabel(x)) === k) || products().find(x => norm(x.d.code) === k) || products().find(x => norm(prodLabel(x)).includes(k));
       if (!p) { toast('Prodotto non trovato.'); return; }
       L.d.rows = L.d.rows || [];
