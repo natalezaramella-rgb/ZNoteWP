@@ -8,6 +8,8 @@ import { pathOf, sectionOf } from './notes.js';
 import { searchResults as projResults } from './projects.js';
 import { searchResults as meetResults } from './meet.js';
 import { tagsOf } from './tags.js';
+import * as people from './people.js';
+import { S } from './store.js';
 
 const Q = { q: '', type: 'all', where: '', period: '0', draw: false };
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -73,14 +75,17 @@ function results() {
   // Progetti: solo con «Tutto» o «Solo progetti» e senza filtri di sezione o lista.
   const projs = (Q.type === 'all' || Q.type === 'projects') && !Q.where && !Q.draw ? projResults(terms).filter(p => okTime(p) && okTag(p)) : [];
   const meets = (Q.type === 'all' || Q.type === 'meetings') && !Q.where && !Q.draw ? meetResults(terms).filter(m => okTime(m) && okTag(m)) : [];
-  return { pages, tasks, projs, meets, terms: [...terms, ...tagT.map(t => '#' + t)] };
+  // Rubrica (e CRM): aziende e contatti.
+  const crmOn = !!(S.me && S.me.crm);
+  const ppl = (Q.type === 'all' || Q.type === 'people') && !Q.where && !Q.draw && (terms.length || tagT.length) ? [...people.companies(), ...people.contacts()].filter(c => okTime(c) && okTag(c) && terms.every(t => norm([c.d.name, c.d.email, c.d.phone, c.d.mobile, c.d.city, c.d.piva, c.d.code, c.d.notes, c.kind === 'contact' ? people.linksOf(c).map(l => people.coName(l.co) + ' ' + (l.role || '')).join(' ') : ''].join(' ')).includes(t))) : [];
+  return { pages, tasks, projs, meets, ppl: crmOn ? ppl : ppl.filter(c => c.kind === 'contact'), terms: [...terms, ...tagT.map(t => '#' + t)] };
 }
 
 function resultsHTML() {
   const active = Q.q.trim() || Q.where || Q.draw || +Q.period;
   if (!active) return `<div class="empty"><b>Cerca nelle tue note</b>Scrivi #tag per trovare pagine, attività, progetti e riunioni con quel tag. La ricerca avviene su questo dispositivo, sui dati già decifrati: il sito non vede cosa cerchi.</div>`;
-  const { pages, tasks, projs, meets, terms } = results();
-  if (!pages.length && !tasks.length && !projs.length && !meets.length) return `<div class="empty"><b>Nessun risultato</b>Prova con meno parole o togli i filtri.</div>`;
+  const { pages, tasks, projs, meets, ppl, terms } = results();
+  if (!pages.length && !tasks.length && !projs.length && !meets.length && !ppl.length) return `<div class="empty"><b>Nessun risultato</b>Prova con meno parole o togli i filtri.</div>`;
   let h = '';
   if (pages.length) h += `<div class="rhead">Pagine · ${pages.length}</div>` + pages.slice(0, 200).map(({ p, body }) => `
     <div class="page-row" data-a="page" data-id="${p.id}"><div class="pg">
@@ -103,6 +108,10 @@ function resultsHTML() {
       ${tagsOf(m).length ? `<div class="path">${esc(tagsOf(m).map(t => '#' + t).join(' · '))}</div>` : ''}
       <div class="path">${esc([new Date(m.d.start || m.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }), m.d.place, (m.d.people || []).map(p => p.n).join(', ')].filter(Boolean).join(' · '))}</div>
       ${m.d.md ? `<div class="ps">${hl(snippet(mdText(m.d.md), terms), terms)}</div>` : ''}</div></div>`).join('');
+  if (ppl.length) h += `<div class="rhead">Rubrica · ${ppl.length}</div>` + ppl.slice(0, 200).map(c => `
+    <div class="page-row" data-a="${c.kind}" data-id="${c.id}"><div class="pg">
+      <div class="pt">${ic(c.kind === 'company' ? 'bld' : 'person', 'sm')}${hl(c.d.name || 'Senza nome', terms)}</div>
+      <div class="path">${hl(c.kind === 'company' ? [c.d.city, c.d.sector].filter(Boolean).join(' · ') : [people.linksOf(c).map(l => people.coName(l.co)).join(', '), c.d.email].filter(Boolean).join(' · '), terms)}</div></div></div>`).join('');
   return h;
 }
 
@@ -115,7 +124,7 @@ export function render(el) {
     <div class="topbar"><div class="grow" style="padding-left:10px"><div class="apptitle">Cerca</div></div></div>
     <label class="searchbox">${ic('search')}<input id="q" type="search" placeholder="Cerca in pagine, attività, progetti e riunioni (#tag per i tag)" value="${esc(Q.q)}" aria-label="Cerca" autocomplete="off"></label>
     <div class="filters">
-      <select id="fType" aria-label="Tipo"><option value="all">Tutto</option><option value="pages">Solo pagine</option><option value="tasks">Solo attività</option><option value="projects">Solo progetti</option><option value="meetings">Solo riunioni</option></select>
+      <select id="fType" aria-label="Tipo"><option value="all">Tutto</option><option value="pages">Solo pagine</option><option value="tasks">Solo attività</option><option value="projects">Solo progetti</option><option value="meetings">Solo riunioni</option><option value="people">Solo rubrica</option></select>
       <select id="fWhere" aria-label="Dove"><option value="">Ovunque</option>${secs.length ? `<optgroup label="Sezioni">${secs.map(s => `<option value="s:${s.id}">${esc(s.d.title)}</option>`).join('')}</optgroup>` : ''}${lists.length ? `<optgroup label="Liste">${lists.map(l => `<option value="l:${l.id}">${esc(l.d.title)}</option>`).join('')}</optgroup>` : ''}</select>
       <select id="fPeriod" aria-label="Periodo"><option value="0">Qualsiasi data</option><option value="7">Ultimi 7 giorni</option><option value="30">Ultimi 30 giorni</option><option value="365">Ultimo anno</option></select>
       <label class="chip" style="padding:6px 10px;cursor:pointer"><input type="checkbox" id="fDraw" style="accent-color:var(--accent)"> con disegni</label>
@@ -135,6 +144,10 @@ export function render(el) {
     const r = e.target.closest('[data-a]');
     if (!r) return;
     if (r.dataset.a === 'meet') app.go({ view: 'meetings', meet: r.dataset.id, from: 'search' });
+    if (r.dataset.a === 'company' || r.dataset.a === 'contact') {
+      if (S.me && S.me.crm) app.go({ view: 'crm', cv: r.dataset.a === 'company' ? 'aziende' : 'contatti', cid: r.dataset.id });
+      else app.go({ view: 'meetings', meet: null });
+    }
     if (r.dataset.a === 'proj') app.go({ view: 'projects', proj: r.dataset.id, from: 'search' });
     if (r.dataset.a === 'page') app.go({ view: 'notes', page: r.dataset.id, from: 'search' });
     if (r.dataset.a === 'task') {

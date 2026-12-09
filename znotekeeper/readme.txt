@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 2.6.0
+Stable tag: 3.0.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -201,3 +201,8 @@ propone), così le novità compaiono subito senza chiudere e riaprire.
 Versione 2.6.0: nel Kanban delle azioni di un progetto le schede si trascinano tra le colonne e sopra/sotto nella stessa
 colonna per dare la priorità, come nel Kanban dei progetti; l'ordine resta salvato (cifrato) ed è lo stesso che vede Claude.
 Su PC si trascina la scheda con il mouse, sul telefono la maniglia in alto a destra.
+
+Versione 3.0.0: CRM per agenti, prima parte. L'amministratore lo accende per singolo utente in Utenti › ZNoteKeeper › CRM,
+dove imposta anche il superiore (organigramma) e chi gestisce il catalogo. Nel CRM: aziende e contatti cifrati, un contatto
+può stare in più aziende con un ruolo per ognuna. La rubrica è unica: le persone delle Riunioni diventano contatti (la
+vecchia rubrica resta come copia di sicurezza) e la ricerca trova anche aziende e contatti.
