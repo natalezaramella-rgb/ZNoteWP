@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.0.0
+Stable tag: 3.1.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -206,3 +206,8 @@ Versione 3.0.0: CRM per agenti, prima parte. L'amministratore lo accende per sin
 dove imposta anche il superiore (organigramma) e chi gestisce il catalogo. Nel CRM: aziende e contatti cifrati, un contatto
 può stare in più aziende con un ruolo per ognuna. La rubrica è unica: le persone delle Riunioni diventano contatti (la
 vecchia rubrica resta come copia di sicurezza) e la ricerca trova anche aziende e contatti.
+
+Versione 3.1.0: CRM › Importa. Aziende e contatti da Excel (.xlsx), CSV (anche con il punto e virgola), CSV di Google
+Contatti e vCard (.vcf, anche dal telefono). Il file si legge sul dispositivo; colonne riconosciute da sole e modificabili,
+riga delle intestazioni trovata da sola, un'azienda con più referenti e ruoli, niente doppioni (si completano i dati già
+presenti senza sovrascriverli).

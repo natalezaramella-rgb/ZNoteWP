@@ -110,3 +110,11 @@
   .ctable.stack td[data-l]::before{content:attr(data-l);color:var(--muted);font-size:12px;font-weight:700}
 }
 .app:not(.desk) .nav .navcrm .pill{padding:3px 10px}
+.cimeta{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.cimeta label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.cimap{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px 16px}
+.cimrow{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.cimrow small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cimrow .field-in{min-height:38px;padding:6px 10px}
+.ciprev{display:flex;flex-wrap:wrap;gap:6px}
+.cidone{color:var(--accent);font-weight:650}
