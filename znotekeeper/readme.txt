@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.7.2
+Stable tag: 3.7.3
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -256,3 +256,5 @@ promemoria 15 minuti prima di ogni visita).
 Versione 3.7.2: app Android 2.1.1. In Android Auto compare l'app con le schermate (prima si vedeva solo «nessun nuovo
 messaggio» perché dichiarava anche le notifiche di messaggistica): nuovo pulsante «Elenchi» con tutte le attività da fare
 per elenco. I promemoria con risposta restano sul telefono, non più in auto.
+
+Versione 3.7.3: app Android 2.1.1 compilata (pulsante «Elenchi» in Android Auto).
