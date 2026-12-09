@@ -224,7 +224,7 @@ async function enter({ readonly, fresh }) {
   startPolling();
   startAutolock();
   tasks.scheduleLocalReminders();
-  if (!app.readonly) { gtasks.finishConnect().catch(() => {}); setTimeout(() => gtasks.tick(), 3000); }
+  if (!app.readonly) { gtasks.finishConnect().catch(() => {}); setTimeout(() => gtasks.tick(), 3000); if (crm.enabled()) crm.cal.finishConnect().catch(() => {}); }
   // Claude ha chiesto di collegarsi (?claude=…): ora che l'app è sbloccata, lo chiediamo all'utente.
   claude.pendingFlow().catch(e => console.warn(e));
 }
@@ -365,6 +365,7 @@ app.lock = async (expired = false, { auto = false } = {}) => {
   setSession(null);
   gtasks.forget();
   crmShared.forget();
+  crm.cal.forget();
   store.forgetMemory();
   started = false;
   clearInterval(pollT);

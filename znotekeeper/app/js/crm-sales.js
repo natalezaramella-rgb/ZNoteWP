@@ -184,6 +184,8 @@ export function renderToday(el) {
 }
 /** Altre parti del CRM aggiungono riquadri a «Oggi» (obiettivi, giro). */
 export const extraToday = [];
+/** Aggiunte all'Agenda (calendario esterno): head() sotto il titolo, day(data) in fondo al giorno, sig(). */
+export const agendaHooks = [];
 
 // ---------- Agenda ----------
 const AG = { start: null };
@@ -193,13 +195,14 @@ export function renderAgenda(el) {
   if (!AG.start) AG.start = monday(todayIso());
   const days = [...Array(7)].map((_, i) => addDays(AG.start, i));
   const list = appts().filter(a => a.d.date >= days[0] && a.d.date <= days[6]);
-  const sig = JSON.stringify([AG.start, list.map(a => a.id + a.updated_at), todayIso()]);
+  const sig = JSON.stringify([AG.start, list.map(a => a.id + a.updated_at), todayIso(), agendaHooks.map(h => h.sig && h.sig())]);
   if (el._sig === sig) return; el._sig = sig;
   el.innerHTML = `<div class="scroll"><div class="cpagein">
     <h2>${ic('cal')}Agenda<span class="sp"></span><button class="ib" data-wk="-7" aria-label="Settimana prima">${ic('back')}</button><button class="btn ghost small" data-wk="0">Oggi</button><button class="ib" data-wk="7" aria-label="Settimana dopo" style="transform:scaleX(-1)">${ic('back')}</button>
       <button class="btn primary small needs-net" data-a="newappt">${ic('plus', 'sm')}Appuntamento</button></h2>
     <p class="muted">Settimana dal ${fdate(days[0])} al ${fdate(days[6])} · ${list.filter(a => a.d.st !== 'cancel').length} appuntamenti</p>
-    <div class="cweek">${days.map(dd => { const L = list.filter(a => a.d.date === dd); return `<div class="cday ${dd === todayIso() ? 'today' : ''}"><div class="cdayh"><b>${esc(fday(dd))}</b><button class="ib needs-net" data-a="newappt" data-date="${dd}" aria-label="Aggiungi il ${esc(fday(dd))}">${ic('plus', 'sm')}</button></div>${L.map(a => apptRow(a)).join('') || '<p class="muted cfree">libero</p>'}</div>`; }).join('')}</div>
+    ${agendaHooks.map(h => h.head ? h.head() : '').join('')}
+    <div class="cweek">${days.map(dd => { const L = list.filter(a => a.d.date === dd); return `<div class="cday ${dd === todayIso() ? 'today' : ''}"><div class="cdayh"><b>${esc(fday(dd))}</b><button class="ib needs-net" data-a="newappt" data-date="${dd}" aria-label="Aggiungi il ${esc(fday(dd))}">${ic('plus', 'sm')}</button></div>${L.map(a => apptRow(a)).join('')}${agendaHooks.map(h => h.day ? h.day(dd) : '').join('')}${L.length || agendaHooks.some(h => h.day && h.day(dd)) ? '' : '<p class="muted cfree">libero</p>'}</div>`; }).join('')}</div>
   </div></div>`;
 }
 

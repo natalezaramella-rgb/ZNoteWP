@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       ZNoteKeeper
  * Description:       Diario e attività riservati per gli utenti abilitati: dati cifrati nel browser, app installabile (PWA) su telefono e PC, email → nota.
- * Version:           3.4.0
+ * Version:           3.5.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Zaramella
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZNK_VERSION', '3.4.0');
+define('ZNK_VERSION', '3.5.0');
 define('ZNK_DB_VERSION', '3');
 define('ZNK_FILE', __FILE__);
 define('ZNK_DIR', plugin_dir_path(__FILE__));
@@ -44,6 +44,7 @@ require_once ZNK_DIR . 'includes/class-znk-glogin.php';
 require_once ZNK_DIR . 'includes/class-znk-claude.php';
 require_once ZNK_DIR . 'includes/class-znk-claude-tools.php';
 require_once ZNK_DIR . 'includes/class-znk-crm.php';
+require_once ZNK_DIR . 'includes/class-znk-cal.php';
 
 register_activation_hook(__FILE__, function () {
     ZNK_DB::install();
@@ -78,4 +79,5 @@ add_action('plugins_loaded', function () {
     ZNK_GLogin::init();
     ZNK_Claude::init();
     ZNK_Crm::init();
+    ZNK_Cal::init();
 });
