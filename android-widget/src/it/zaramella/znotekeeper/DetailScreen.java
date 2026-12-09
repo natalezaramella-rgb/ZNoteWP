@@ -42,7 +42,7 @@ final class DetailScreen extends Screen {
 
     private void call() {
         try {
-            getCarContext().startCarApp(new Intent(CarContext.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(e.phone))));
+            getCarContext().startCarApp(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(e.phone))));
         } catch (Exception ex) {
             CarToast.makeText(getCarContext(), "Chiamata non disponibile", CarToast.LENGTH_LONG).show();
         }
