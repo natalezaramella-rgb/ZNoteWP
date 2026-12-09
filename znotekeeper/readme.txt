@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.5.0
+Stable tag: 3.6.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -237,3 +237,9 @@ sul calendario torna nel CRM, un appuntamento annullato o eliminato toglie l'eve
 compaiono in agenda come «occupato». Sincronizzazione nel browser (ogni 3 minuti e subito dopo una modifica); il sito fa
 solo da ponte per i token. Google usa il client OAuth di Google Tasks (serve anche Google Calendar API); Microsoft 365
 richiede un'app registrata in Microsoft Entra, da inserire in Utenti › ZNoteKeeper › CRM.
+
+Versione 3.6.0: CRM › organigramma e obiettivi. Ogni agente con un superiore condivide in automatico (cifrato con la chiave
+del CRM, leggibile solo da chi gli sta sopra) appuntamenti e opportunità. Il superiore assegna a ogni agente l'obiettivo
+annuo: totale e, facoltativi, per linea di prodotto (categoria del catalogo) e per i progetti. «Squadra» mostra la classifica
+dell'anno (obiettivo, vinto, raggiungimento, pipeline, visite) e, toccando un agente, il dettaglio per voce, opportunità,
+agenda, ultime visite e listini assegnati. «Obiettivi» mostra all'agente il suo raggiungimento, anche nel cruscotto Oggi.

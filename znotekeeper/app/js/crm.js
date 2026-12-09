@@ -10,6 +10,8 @@ import { renderCatalog } from './crm-catalog.js';
 import { renderToday, renderAgenda, renderOpps } from './crm-sales.js';
 import { renderTrip } from './crm-trip.js';
 import * as crmCal from './crm-cal.js';
+import { renderGoals, renderTeam } from './crm-team.js';
+import { isManager } from './crm-core.js';
 export const cal = crmCal;
 
 /**
@@ -23,6 +25,8 @@ export const SUBS = [
   { id: 'aziende', label: 'Clienti', long: 'Aziende', icon: 'bld', kind: 'split', list: cp.renderCoList, detail: cp.renderCompany, dkind: 'company', bar: 4 },
   { id: 'contatti', label: 'Contatti', icon: 'person', kind: 'split', list: cp.renderCtList, detail: cp.renderContact, dkind: 'contact' },
   { id: 'opp', label: 'Opportunità', icon: 'euro', kind: 'page', page: (el, id) => renderOpps(el, id) },
+  { id: 'obiettivi', label: 'Obiettivi', icon: 'target', kind: 'page', page: el => renderGoals(el) },
+  { id: 'squadra', label: 'Squadra', icon: 'org', kind: 'page', page: (el, id) => renderTeam(el, id), when: () => isManager() },
   { id: 'catalogo', label: 'Catalogo', icon: 'box', kind: 'page', page: (el, id) => renderCatalog(el, id) },
   { id: 'import', label: 'Importa', icon: 'upload', kind: 'page', page: el => renderImport(el) },
 ];
