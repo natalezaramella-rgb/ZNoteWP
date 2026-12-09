@@ -92,7 +92,7 @@ final class AgendaScreen extends Screen {
     @Override
     public Template onGetTemplate() {
         ListTemplate.Builder t = new ListTemplate.Builder().setTitle("ZNoteKeeper").setHeaderAction(Action.APP_ICON);
-        Action dict = new Action.Builder().setTitle("Detta").setOnClickListener(() -> getScreenManager().push(new DictateScreen(getCarContext()))).build();
+        Action dict = new Action.Builder().setTitle("Elenchi").setOnClickListener(() -> getScreenManager().push(new ListsScreen(getCarContext(), this, null))).build();
         Action upd = new Action.Builder().setTitle("Aggiorna").setOnClickListener(() -> refresh(true)).build();
         t.setActionStrip(new ActionStrip.Builder().addAction(dict).addAction(upd).build());
         if (!Store.paired(getCarContext())) {

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Solo «template»: dichiarando anche «notification» Android Auto tratta l'app come messaggistica
+     e mostra soltanto «nessun nuovo messaggio» invece delle schermate (prova reale 9/12/2026). -->
 <automotiveApp>
     <uses name="template" />
-    <uses name="notification" />
 </automotiveApp>

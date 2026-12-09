@@ -257,9 +257,9 @@ public class MainActivity extends Activity {
     private LinearLayout autoCard(final JSONObject cache) {
         LinearLayout a = card();
         a.addView(text("Android Auto", 16, TEXT, true));
-        a.addView(text("In auto: agenda di oggi e domani, «Naviga» verso il luogo delle riunioni, «Fatto» sulle attività, azioni assegnate a te. "
-                + "Promemoria letti ad alta voce (attività all'ora, riunioni 15 minuti prima): rispondi a voce per aggiungere un'attività. "
-                + "«Detta» crea un'attività o un appunto nel Diario.", 14, MUTED, false));
+        a.addView(text("In auto: agenda di oggi e domani con la prossima tappa, «Naviga» e «Chiama», «Fatto» sulle attività, "
+                + "tutti gli elenchi di attività («Elenchi»), azioni assegnate a te. Sul telefono: promemoria (attività all'ora, "
+                + "riunioni e visite 15 minuti prima) a cui puoi rispondere per aggiungere un'attività.", 14, MUTED, false));
         final java.util.List<JSONObject> lists = Sync.asList(cache.optJSONArray("lists"));
         String lid = Voice.listFor(this);
         JSONObject l = lid != null ? Sync.find(cache, "lists", lid) : null;
