@@ -8,6 +8,7 @@ import * as cp from './crm-people.js';
 import { renderImport } from './crm-import.js';
 import { renderCatalog } from './crm-catalog.js';
 import { renderToday, renderAgenda, renderOpps } from './crm-sales.js';
+import { renderTrip } from './crm-trip.js';
 
 /**
  * Sezioni del CRM. kind 'split' = elenco + scheda; 'page' = pagina unica.
@@ -16,6 +17,7 @@ import { renderToday, renderAgenda, renderOpps } from './crm-sales.js';
 export const SUBS = [
   { id: 'oggi', label: 'Oggi', icon: 'home', kind: 'page', page: el => renderToday(el), bar: 1 },
   { id: 'agenda', label: 'Agenda', icon: 'cal', kind: 'page', page: el => renderAgenda(el), bar: 2 },
+  { id: 'giro', label: 'Giro', icon: 'route', kind: 'page', page: el => renderTrip(el), bar: 3 },
   { id: 'aziende', label: 'Clienti', long: 'Aziende', icon: 'bld', kind: 'split', list: cp.renderCoList, detail: cp.renderCompany, dkind: 'company', bar: 4 },
   { id: 'contatti', label: 'Contatti', icon: 'person', kind: 'split', list: cp.renderCtList, detail: cp.renderContact, dkind: 'contact' },
   { id: 'opp', label: 'Opportunità', icon: 'euro', kind: 'page', page: (el, id) => renderOpps(el, id) },

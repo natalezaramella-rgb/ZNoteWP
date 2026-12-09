@@ -173,3 +173,14 @@
 .csec h4+.crow{margin-top:-4px}
 @media (max-width:1100px){.cgrid2{grid-template-columns:1fr}.cweek{grid-template-columns:1fr}.cday{min-height:0}}
 @media (max-width:899px){.cvbtn{margin-left:0}.clane{flex-basis:78vw}}
+/* Giro */
+.ctripset{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;align-items:end}
+.ctrip{list-style:none;margin:0;padding:0;counter-reset:none}
+.ctrip li{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.ctrip li:last-child{border-bottom:0}
+.ctrip li.fix .cnum2{background:var(--accent);color:var(--accent-ink)}
+.cnum2{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--surface-2);border:1px solid var(--line)}
+.ctripb{display:flex;gap:2px;flex:none}
+.cmapbox{padding:6px}
+.cmapbox img{display:block;width:100%;height:auto;border-radius:10px}
+@media (max-width:760px){.ctripset{grid-template-columns:1fr 1fr}.ctripset .cfield:first-child{grid-column:1/-1}}
