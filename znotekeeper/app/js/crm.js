@@ -6,6 +6,7 @@ import * as store from './store.js';
 import { crmInfo, go } from './crm-core.js';
 import * as cp from './crm-people.js';
 import { renderImport } from './crm-import.js';
+import { renderCatalog } from './crm-catalog.js';
 
 /**
  * Sezioni del CRM. kind 'split' = elenco + scheda; 'page' = pagina unica.
@@ -14,6 +15,7 @@ import { renderImport } from './crm-import.js';
 export const SUBS = [
   { id: 'aziende', label: 'Clienti', long: 'Aziende', icon: 'bld', kind: 'split', list: cp.renderCoList, detail: cp.renderCompany, dkind: 'company', bar: 4 },
   { id: 'contatti', label: 'Contatti', icon: 'person', kind: 'split', list: cp.renderCtList, detail: cp.renderContact, dkind: 'contact', bar: 5 },
+  { id: 'catalogo', label: 'Catalogo', icon: 'box', kind: 'page', page: (el, id) => renderCatalog(el, id) },
   { id: 'import', label: 'Importa', icon: 'upload', kind: 'page', page: el => renderImport(el) },
 ];
 export const addSub = (s, before) => { const i = before ? SUBS.findIndex(x => x.id === before) : -1; if (i >= 0) SUBS.splice(i, 0, s); else SUBS.push(s); };
@@ -59,7 +61,7 @@ export function render(el) {
   const desk = app.desk;
   let id = app.R.cid;
   const it = id ? store.get(id) : null;
-  if (id && (!it || !store.alive(it) || (s.dkind && it.kind !== s.dkind))) { id = null; app.R.cid = null; }
+  if (id && s.kind === 'split' && (!it || !store.alive(it) || (s.dkind && it.kind !== s.dkind))) { id = null; app.R.cid = null; }
   $('.cnavl', el).innerHTML = visible().map(x => `<button data-cv="${x.id}" aria-current="${x.id === s.id}">${ic(x.icon)}<span>${esc(x.long || x.label)}</span>${x.count ? `<em>${x.count() || ''}</em>` : ''}</button>`).join('');
   const bs = barSubs();
   $('.cbar', el).innerHTML = bs.map(x => `<button data-cv="${x.id}" aria-current="${x.id === s.id}"><span class="pill">${ic(x.icon)}</span>${esc(x.label)}</button>`).join('')
