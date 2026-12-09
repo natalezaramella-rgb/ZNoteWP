@@ -305,6 +305,47 @@ export async function purge(id) {
   await idbItems.delMany(list.map(x => x.id));
 }
 
+/**
+ * Molti elementi nuovi o aggiornati (importazioni): poche chiamate al server, a blocchi.
+ * ops: [{ id?, kind, parent_id, sort, d }] (con id esistente = aggiornamento dei dati).
+ */
+export async function putMany(ops, onProgress) {
+  const now = new Date().toISOString();
+  const ids = [];
+  for (const op of ops) {
+    const id = op.id || uuid();
+    ids.push(id);
+    const cur = S.items.get(id);
+    const it = cur ? { ...cur } : { id, rev: 0, seq: 0, size: 0, created_at: now, parent_id: op.parent_id ?? null, sort: op.sort ?? 0, due_at: null, remind_at: null, completed: false, deleted_at: null, kind: op.kind };
+    it.d = op.d; it.updated_at = now;
+    S.items.set(id, it);
+  }
+  emit();
+  for (let i = 0; i < ops.length; i += 150) {
+    const part = ops.slice(i, i + 150).map((op, k) => ({ ...op, id: ids[i + k] }));
+    const body = [];
+    for (const op of part) {
+      const it = S.items.get(op.id);
+      const b = { id: op.id, kind: it.kind, base_rev: it.rev, force: true, data: await S.space.encItem(op.id, await sealFor(op.id, it.kind, op.d, S.zk)) };
+      if (!it.rev) { b.parent_id = it.parent_id; b.sort = it.sort; b.completed = false; }
+      body.push(b);
+    }
+    const r = await api('POST', 'items/batch', { ops: body });
+    const rows = [];
+    for (const res of r.results) {
+      const it = S.items.get(res.id);
+      if (!it || res.error) continue;
+      Object.assign(it, { rev: res.rev, seq: res.seq, deleted_at: res.deleted_at, updated_at: res.updated_at, created_at: res.created_at || it.created_at });
+      it._raw = body.find(x => x.id === res.id).data;
+      rows.push(toRow(it, it._raw));
+    }
+    await idbItems.putMany(rows);
+    if (onProgress) onProgress(Math.min(ops.length, i + 150), ops.length);
+  }
+  emit();
+  return ids;
+}
+
 /** Più modifiche in chiaro (ordine, cestino, spostamenti) in una sola chiamata. */
 export async function batch(ops, deletedAt) {
   const now = deletedAt || new Date().toISOString();
