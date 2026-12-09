@@ -437,6 +437,7 @@ class ZNK_Crm
             'team' => self::team($uid),
             'people' => $people,
             'maps' => (string) get_option('znk_crm_maps_key', ''),
+            'cal' => ['google' => ZNK_GTasks::client_id(), 'ms' => ZNK_Cal::client()],
         ];
     }
 
@@ -450,6 +451,7 @@ class ZNK_Crm
             $k = trim(sanitize_text_field(wp_unslash($_POST['maps_key'])));
             update_option('znk_crm_maps_key', preg_match('/^[A-Za-z0-9_-]{20,60}$/', $k) ? $k : '', false);
         }
+        ZNK_Cal::handle_admin();
         $rows = isset($_POST['crm']) && is_array($_POST['crm']) ? wp_unslash($_POST['crm']) : [];
         foreach ($rows as $uid => $r) {
             $uid = (int) $uid;
@@ -515,6 +517,7 @@ class ZNK_Crm
         echo '<h2>Google Maps (mappa e giri)</h2><p>Facoltativa. Serve per posizionare i clienti, calcolare il giro più breve e mostrare la mappa. Senza chiave il giro si apre comunque in Google Maps, nell\'ordine scelto dall\'agente.</p>';
         echo '<p>In Google Cloud attiva <b>Geocoding API</b>, <b>Routes API</b> e <b>Maps Static API</b>, crea una chiave API e limitala ai siti web <code>' . esc_html(home_url('/*')) . '</code> e a quelle tre API. Gli indirizzi dei clienti vanno a Google direttamente dal browser dell\'agente, non passano dal sito.</p>';
         echo '<p><input class="regular-text" name="maps_key" value="' . esc_attr($mk) . '" placeholder="AIza…" autocomplete="off"></p>';
+        ZNK_Cal::admin_html();
         echo '<p><button class="button button-primary">Salva</button></p></form>';
     }
 }

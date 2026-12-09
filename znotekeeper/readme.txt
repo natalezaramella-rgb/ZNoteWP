@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.4.0
+Stable tag: 3.5.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -230,3 +230,10 @@ tra quelli da visitare), partenza, ora, durata visita e ritorno. Con la chiave G
 API Geocoding, Routes e Maps Static, limitata al sito) calcola posizioni (salvate cifrate nella scheda), tempi reali di
 guida e l'ordine migliore rispettando gli orari fissi, con mappa. «Fissa le tappe in agenda» crea gli appuntamenti agli
 orari stimati. Senza chiave si ordinano le tappe a mano; in entrambi i casi «Apri in Google Maps» avvia la navigazione.
+
+Versione 3.5.0: CRM › calendario. Ogni agente collega da Agenda il suo Google Calendar o Microsoft 365. Gli appuntamenti
+del CRM diventano eventi (con orario, durata e luogo; senza ora = giornata intera; visite fatte con ✓), uno spostamento fatto
+sul calendario torna nel CRM, un appuntamento annullato o eliminato toglie l'evento, e gli altri impegni del calendario
+compaiono in agenda come «occupato». Sincronizzazione nel browser (ogni 3 minuti e subito dopo una modifica); il sito fa
+solo da ponte per i token. Google usa il client OAuth di Google Tasks (serve anche Google Calendar API); Microsoft 365
+richiede un'app registrata in Microsoft Entra, da inserire in Utenti › ZNoteKeeper › CRM.

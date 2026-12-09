@@ -9,6 +9,8 @@ import { renderImport } from './crm-import.js';
 import { renderCatalog } from './crm-catalog.js';
 import { renderToday, renderAgenda, renderOpps } from './crm-sales.js';
 import { renderTrip } from './crm-trip.js';
+import * as crmCal from './crm-cal.js';
+export const cal = crmCal;
 
 /**
  * Sezioni del CRM. kind 'split' = elenco + scheda; 'page' = pagina unica.
