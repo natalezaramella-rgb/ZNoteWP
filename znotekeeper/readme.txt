@@ -244,8 +244,8 @@ annuo: totale e, facoltativi, per linea di prodotto (categoria del catalogo) e p
 dell'anno (obiettivo, vinto, raggiungimento, pipeline, visite) e, toccando un agente, il dettaglio per voce, opportunità,
 agenda, ultime visite e listini assegnati. «Obiettivi» mostra all'agente il suo raggiungimento, anche nel cruscotto Oggi.
 Versione 3.7.0: l'app Android (2.0.0, stessa app del widget) funziona anche in Android Auto. In auto mostra l'agenda di
-oggi e domani (attività con data e riunioni), «Naviga» apre Google Maps o Waze verso il luogo della riunione, «Fatto»
+oggi e domani (attività con data, riunioni e appuntamenti del CRM con «Prossima tappa» del giro), «Naviga» apre Google Maps o Waze verso il luogo della riunione, «Fatto»
 spunta un'attività, e un elenco delle azioni assegnate a te nelle riunioni e nei progetti. I promemoria (attività all'ora,
-riunioni 15 minuti prima con il luogo) vengono letti ad alta voce: rispondendo a voce si aggiunge un'attività. «Detta»
+riunioni e appuntamenti del CRM 15 minuti prima con il luogo) vengono letti ad alta voce: rispondendo a voce si aggiunge un'attività. «Detta»
 crea un'attività o un appunto nel Diario. Il collegamento dell'app ora legge anche riunioni, progetti e nomi delle sezioni
 del Diario e può creare solo pagine nuove; mai segreti, allegati, disegni o modifiche ai contenuti esistenti.

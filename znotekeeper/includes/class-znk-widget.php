@@ -20,7 +20,8 @@ if (!defined('ABSPATH')) {
  *
  * Android Auto (2.7.0): con ?car=1 la stessa app legge anche riunioni, progetti e
  * azioni dei progetti (agenda in auto, «Naviga» verso il luogo, azioni assegnate) e
- * i nomi di taccuini/gruppi/sezioni del Diario; può creare SOLO pagine nuove dentro
+ * i nomi di taccuini/gruppi/sezioni del Diario; dal 3.7.0 anche appuntamenti, aziende e
+ * contatti del CRM (giro del giorno, «Naviga» e «Chiama»); può creare SOLO pagine nuove dentro
  * una sezione esistente (appunti dettati in auto). Mai segreti, accessi, allegati,
  * disegni, impostazioni, né modifiche a pagine, riunioni o progetti esistenti.
  */
@@ -139,7 +140,7 @@ class ZNK_Widget
         }
         $u = $ctx['user'];
         $t = ZNK_DB::t('items');
-        $kinds = $req->get_param('car') ? "'list','task','meeting','project','pact','notebook','group','section'" : "'list','task'";
+        $kinds = $req->get_param('car') ? "'list','task','meeting','project','pact','notebook','group','section','appt','company','contact'" : "'list','task'";
         $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE user_id = %d AND purged = 0 AND deleted_at IS NULL AND kind IN ($kinds)", $u->user_id));
         $items = [];
         foreach ($rows as $r) {

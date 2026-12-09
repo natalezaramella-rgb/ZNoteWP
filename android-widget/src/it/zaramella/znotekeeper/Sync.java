@@ -87,6 +87,9 @@ final class Sync {
                 JSONArray projects = new JSONArray();
                 JSONArray pacts = new JSONArray();
                 JSONArray secs = new JSONArray();
+                JSONArray appts = new JSONArray();
+                JSONArray companies = new JSONArray();
+                JSONArray contacts = new JSONArray();
                 int bad = 0;
                 for (int i = 0; i < items.length(); i++) {
                     JSONObject it = items.getJSONObject(i);
@@ -100,6 +103,7 @@ final class Sync {
                     }
                     String kind = it.optString("kind");
                     if (car(kind, id, it, d, meetings, projects, pacts, secs)) continue;
+                    if (crm(kind, id, d, appts, companies, contacts)) continue;
                     if ("list".equals(kind)) {
                         lists.put(new JSONObject().put("id", id).put("title", d.optString("title", "Senza titolo"))
                                 .put("sort", it.optDouble("sort", 0)).put("created", it.optString("created_at", "")));
@@ -115,7 +119,8 @@ final class Sync {
                     return m;
                 }
                 Store.saveCache(c, new JSONObject().put("lists", sorted(lists)).put("tasks", tasks)
-                        .put("meetings", meetings).put("projects", projects).put("pacts", pacts).put("secs", sorted(secs)));
+                        .put("meetings", meetings).put("projects", projects).put("pacts", pacts).put("secs", sorted(secs))
+                        .put("appts", appts).put("companies", companies).put("contacts", contacts));
                 Store.setSynced(c, null);
                 TasksWidget.updateAll(c);
                 Voice.schedule(c);
@@ -157,6 +162,29 @@ final class Sync {
         if ("notebook".equals(kind) || "group".equals(kind) || "section".equals(kind)) {
             secs.put(new JSONObject().put("id", id).put("kind", kind).put("parent", it.optString("parent_id", ""))
                     .put("title", d.optString("title", "")).put("sort", it.optDouble("sort", 0)).put("created", it.optString("created_at", "")));
+            return true;
+        }
+        return false;
+    }
+
+    /** CRM: appuntamenti (giro del giorno) con azienda, indirizzo e telefoni per «Naviga» e «Chiama». */
+    private static boolean crm(String kind, String id, JSONObject d, JSONArray appts, JSONArray companies, JSONArray contacts) throws Exception {
+        if ("appt".equals(kind)) {
+            appts.put(new JSONObject().put("id", id).put("co", d.optString("co")).put("ct", d.optString("ct"))
+                    .put("title", d.optString("title")).put("type", d.optString("type", "visita")).put("date", d.optString("date"))
+                    .put("time", d.optString("time")).put("addr", d.optString("addr")).put("st", d.optString("st", "plan")));
+            return true;
+        }
+        if ("company".equals(kind)) {
+            StringBuilder a = new StringBuilder(d.optString("addr").trim());
+            String cc = (d.optString("cap").trim() + " " + d.optString("city").trim()).trim();
+            if (!cc.isEmpty()) a.append(a.length() > 0 ? ", " : "").append(cc);
+            if (!d.optString("prov").trim().isEmpty()) a.append(a.length() > 0 ? ", " : "").append(d.optString("prov").trim());
+            companies.put(new JSONObject().put("id", id).put("name", d.optString("name")).put("addr", a.toString()).put("phone", d.optString("phone")));
+            return true;
+        }
+        if ("contact".equals(kind)) {
+            contacts.put(new JSONObject().put("id", id).put("name", d.optString("name")).put("phone", d.optString("phone")).put("mobile", d.optString("mobile")));
             return true;
         }
         return false;

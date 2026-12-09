@@ -74,6 +74,7 @@ final class AgendaScreen extends Screen {
         else if (e.type == Agenda.ACTION) b.append(e.day.length() == 10 ? "Entro " + Agenda.dayLabel(e.day) : "Senza scadenza");
         if (!e.time.isEmpty()) b.append(b.length() > 0 ? " · " : "").append(e.time);
         if (e.type == Agenda.MEETING) b.append(b.length() > 0 ? " · " : "").append(e.place.isEmpty() ? "Riunione" : e.place);
+        if (e.type == Agenda.VISIT) b.append(b.length() > 0 ? " · " : "").append(e.place.isEmpty() ? e.where : e.place);
         if (!e.where.isEmpty() && e.type != Agenda.MEETING) b.append(b.length() > 0 ? " · " : "").append(e.where);
         return b.length() == 0 ? "Tutto il giorno" : b.toString();
     }
@@ -105,8 +106,22 @@ final class AgendaScreen extends Screen {
         ItemList.Builder today = new ItemList.Builder(), tomorrow = new ItemList.Builder(), mine = new ItemList.Builder();
         int nt = 0, nd = 0, na = 0;
         String td = Agenda.day(0);
+        // Giro del giorno: la prossima visita o riunione con un indirizzo, in evidenza con «Naviga».
+        Agenda.Entry next = null;
+        long now = System.currentTimeMillis();
+        for (Agenda.Entry e : days) {
+            if (e.day.equals(td) && !e.place.isEmpty() && (e.type == Agenda.VISIT || e.type == Agenda.MEETING) && (e.at == 0 || e.at > now - 30 * 60 * 1000L)) {
+                next = e;
+                break;
+            }
+        }
+        if (next != null) {
+            t.addSectionedList(SectionedItemList.create(new ItemList.Builder().addItem(row(next)).build(), "Prossima tappa"));
+            used++;
+        }
         for (Agenda.Entry e : days) {
             if (used >= max) break;
+            if (e == next) continue;
             if (e.day.equals(td)) { today.addItem(row(e)); nt++; }
             else { tomorrow.addItem(row(e)); nd++; }
             used++;
@@ -117,7 +132,7 @@ final class AgendaScreen extends Screen {
             na++;
             used++;
         }
-        if (nt + nd + na == 0) {
+        if (nt + nd + na == 0 && next == null) {
             return t.setSingleList(new ItemList.Builder().setNoItemsMessage("Niente in programma per oggi e domani.").build()).build();
         }
         if (nt > 0) t.addSectionedList(SectionedItemList.create(today.build(), "Oggi"));

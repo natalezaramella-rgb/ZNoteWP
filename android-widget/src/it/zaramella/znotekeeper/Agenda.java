@@ -19,7 +19,7 @@ import java.util.Locale;
 final class Agenda {
     static final String ME = "Io";
 
-    static final int TASK = 1, MEETING = 2, ACTION = 3;
+    static final int TASK = 1, MEETING = 2, ACTION = 3, VISIT = 4;
 
     static final class Entry {
         int type;
@@ -31,6 +31,7 @@ final class Agenda {
         String place = "";
         String where = "";  // elenco, progetto o riunione di provenienza
         String notes = "";
+        String phone = "";
         boolean late;
     }
 
@@ -126,6 +127,31 @@ final class Agenda {
             e.place = m.optString("place", "").trim();
             JSONObject p = Sync.find(cache, "projects", m.optString("proj"));
             e.where = p != null ? p.optString("title") : "";
+            out.add(e);
+        }
+        String[][] types = {{"visita", "Visita"}, {"tel", "Telefonata"}, {"video", "Videochiamata"}, {"altro", "Appuntamento"}};
+        for (JSONObject a : Sync.asList(cache.optJSONArray("appts"))) {
+            String date = a.optString("date");
+            String st = a.optString("st");
+            if ((!date.equals(today) && !date.equals(tomorrow)) || "done".equals(st) || "cancel".equals(st)) continue;
+            JSONObject co = Sync.find(cache, "companies", a.optString("co"));
+            JSONObject ct = a.optString("ct").isEmpty() ? null : Sync.find(cache, "contacts", a.optString("ct"));
+            String ty = "Appuntamento";
+            for (String[] t : types) if (t[0].equals(a.optString("type", "visita"))) ty = t[1];
+            Entry e = new Entry();
+            e.type = VISIT;
+            e.id = a.optString("id");
+            String name = co != null ? co.optString("name").trim() : "";
+            e.title = !name.isEmpty() ? name : (a.optString("title").trim().isEmpty() ? ty : a.optString("title").trim());
+            e.day = date;
+            e.time = a.optString("time", "");
+            e.at = at(date, e.time);
+            e.place = a.optString("addr").trim();
+            if (e.place.isEmpty() && co != null) e.place = co.optString("addr").trim();
+            String what = a.optString("title").trim();
+            e.where = ty + (what.isEmpty() || what.equals(e.title) ? "" : ": " + what) + (ct != null && !ct.optString("name").isEmpty() ? " · " + ct.optString("name") : "");
+            if (ct != null) e.phone = !ct.optString("mobile").trim().isEmpty() ? ct.optString("mobile").trim() : ct.optString("phone").trim();
+            if (e.phone.isEmpty() && co != null) e.phone = co.optString("phone").trim();
             out.add(e);
         }
         Collections.sort(out, new Comparator<Entry>() {

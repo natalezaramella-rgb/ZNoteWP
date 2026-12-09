@@ -23,7 +23,7 @@ import java.util.Set;
 /**
  * Promemoria letti ad alta voce in Android Auto (notifiche «messaggio» con risposta dettata):
  * - attività con data e ora, all'ora indicata;
- * - riunioni, 15 minuti prima, con il luogo.
+ * - riunioni e appuntamenti del CRM, 15 minuti prima, con il luogo.
  * Rispondendo a voce si crea una nuova attività; i messaggi «Detta» della schermata in auto
  * creano un'attività o un appunto nel Diario.
  */
@@ -58,7 +58,7 @@ final class Voice {
         if (e.at == 0 || e.late) return null;
         Due d = new Due();
         d.e = e;
-        d.fire = e.type == Agenda.MEETING ? e.at - BEFORE_MEETING : e.at;
+        d.fire = e.type == Agenda.MEETING || e.type == Agenda.VISIT ? e.at - BEFORE_MEETING : e.at;
         d.key = e.type + ":" + e.id + ":" + e.at;
         return d;
     }
@@ -123,6 +123,10 @@ final class Voice {
     }
 
     static String text(Agenda.Entry e) {
+        if (e.type == Agenda.VISIT) {
+            return "Tra 15 minuti, alle " + e.time + ": " + e.where.toLowerCase(java.util.Locale.ITALY).replaceFirst("^(\\p{L})", "$1") + " con " + e.title
+                    + (e.place.isEmpty() ? "." : ", a " + e.place + ".");
+        }
         if (e.type == Agenda.MEETING) {
             return "Tra 15 minuti, alle " + e.time + ": riunione «" + e.title + "»" + (e.place.isEmpty() ? "." : ", a " + e.place + ".");
         }
@@ -131,7 +135,7 @@ final class Voice {
 
     private static void remind(Context c, Agenda.Entry e) {
         int nid = (e.type + ":" + e.id).hashCode() & 0x7fffffff;
-        post(c, nid, e.type == Agenda.MEETING ? "Riunione" : "Attività", text(e), MODE_TASK, null, null);
+        post(c, nid, e.type == Agenda.MEETING ? "Riunione" : e.type == Agenda.VISIT ? "Appuntamento" : "Attività", text(e), MODE_TASK, null, null);
     }
 
     /** Messaggio a cui rispondere a voce: «Detta una nuova attività» o «Detta un appunto». */
