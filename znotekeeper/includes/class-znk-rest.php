@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
 class ZNK_REST
 {
     const NS = 'znk/v1';
-    const KINDS = ['notebook', 'group', 'section', 'page', 'list', 'task', 'drawing', 'blob', 'settings', 'access', 'secret', 'vfolder', 'project', 'pnote', 'vprefs', 'meeting', 'pact'];
+    const KINDS = ['notebook', 'group', 'section', 'page', 'list', 'task', 'drawing', 'blob', 'settings', 'access', 'secret', 'vfolder', 'project', 'pnote', 'vprefs', 'meeting', 'pact', 'company', 'contact', 'appt', 'opp', 'trip'];
     const MAX_DATA = 16 * 1024 * 1024;
 
     public static function init()
@@ -174,6 +174,7 @@ class ZNK_REST
             'mail' => ZNK_Mail::address_for($u),
             'push_key' => ZNK_Push::public_key(),
             'gtasks' => ZNK_GTasks::client_id(),
+            'crm' => ZNK_Crm::me($u->user_id),
             'time' => time(),
         ];
     }

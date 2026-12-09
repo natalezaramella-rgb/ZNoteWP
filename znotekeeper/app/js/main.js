@@ -23,6 +23,8 @@ import * as zlock from './zlock.js';
 import { importInbox } from './mailin.js';
 import * as gtasks from './gtasks.js';
 import * as claude from './claude.js';
+import * as crm from './crm.js';
+import * as people from './people.js';
 
 const root = document.getElementById('app');
 const mq = matchMedia('(min-width: 900px)');
@@ -85,6 +87,7 @@ function shell() {
   root.innerHTML = `
     <div id="screens"></div>
     <nav class="nav" id="nav" aria-label="Sezioni dell'app" hidden>
+      <button data-nav="crm" class="navcrm" hidden><span class="pill">${ic('bld')}</span>CRM</button>
       <button data-nav="tasks"><span class="pill">${ic('tasks')}</span>Attività</button>
       <button data-nav="notes"><span class="pill">${ic('book')}</span>Diario</button>
       <button data-nav="projects"><span class="pill">${ic('proj')}</span>Progetti</button>
@@ -114,7 +117,7 @@ function shell() {
     if (b.dataset.nav === 'theme') return settings.toggleTheme();
     if (b.dataset.nav === 'more') return moreMenu();
     const same = app.R.view === b.dataset.nav;
-    go({ view: b.dataset.nav, page: same ? null : app.R.page, task: same ? null : app.R.task, acc: same ? null : app.R.acc, vent: same ? null : app.R.vent, proj: same ? null : app.R.proj, meet: same ? null : app.R.meet, sver: null }, { replace: true });
+    go({ view: b.dataset.nav, page: same ? null : app.R.page, task: same ? null : app.R.task, acc: same ? null : app.R.acc, vent: same ? null : app.R.vent, proj: same ? null : app.R.proj, meet: same ? null : app.R.meet, cid: same ? null : app.R.cid, sver: null }, { replace: true });
   });
 }
 
@@ -133,7 +136,7 @@ async function moreMenu() {
   if (!a) return;
   if (a === 'lock') { app.lock(); return; }
   if (a === 'theme') { settings.toggleTheme(); return; }
-  go({ view: a, page: null, task: null, acc: null, vent: null, sver: null, proj: null, meet: null }, { replace: true });
+  go({ view: a, page: null, task: null, acc: null, vent: null, sver: null, proj: null, meet: null, cid: null }, { replace: true });
 }
 
 function message(title, html) {
@@ -191,6 +194,8 @@ async function enter({ readonly, fresh }) {
     if (fresh || !store.all('section').length && !store.all('list').length && !store.get('settings')) await createDefaults();
     // 1.7.0: un solo albero taccuino › sezione › gruppo › pagina › nota (prima: gruppo di sezioni › sezione).
     try { await migrateTree(); } catch (e) { console.warn('migrazione del taccuino', e); }
+    // 3.0.0: la rubrica delle Riunioni diventa contatti e aziende cifrati (rubrica unica con il CRM).
+    try { await people.migrate(); } catch (e) { console.warn('migrazione della rubrica', e); }
     importInbox().catch(e => console.warn(e));
     if (store.zOpen()) vault.ensureKeys().catch(e => console.warn('chiavi secrets', e));
   }
@@ -315,7 +320,7 @@ document.addEventListener('visibilitychange', () => {
     hiddenAt = Date.now();
     notes.flush();
     tasks.flush();
-    projects.flush(); meet.flush();
+    projects.flush(); meet.flush(); crm.flush();
     if (m === 0 && !S.remembered) setTimeout(() => { if (document.hidden) app.lock(false, { auto: true }); }, 1500);
     if (S.zk && zlock.minutes() === 0) setTimeout(() => { if (document.hidden && !secrets.dirty() && !vault.dirty()) app.zrelock(); }, 1500);
   } else if (hiddenAt && m > 0 && !S.remembered && Date.now() - hiddenAt > m * 60000) app.lock(false, { auto: true });
@@ -388,10 +393,12 @@ function buildScreens() {
     <section class="screen" id="sVer" data-pane="sver"></section>
     <section class="screen" id="sSearch" data-pane="search"></section>
     <section class="screen" id="sSettings" data-pane="settings"></section>
+    <section class="screen" id="cMain" data-pane="crm"></section>
     <section class="screen" id="zLock" data-pane="zlock"></section>
     <section class="screen" id="sEmpty" data-pane="empty"><div class="empty" style="margin:auto"></div></section>`;
   for (const el of $$('[data-pane]', sc)) panes[el.dataset.pane] = el;
   $('#nav').hidden = false;
+  const cb = $('#nav [data-nav=crm]'); if (cb) cb.hidden = !crm.enabled();
 }
 
 function setPane(el, cls) {
@@ -490,6 +497,8 @@ export function render() {
   if (R.view !== 'projects') projects.renderDetail(null);
   if (R.view !== 'meetings' || zLocked) meet.renderDetail(null);
   const unfoldBtn = fold.list ? '<br><br><button class="btn ghost small" data-unfold="list">Mostra l\'elenco</button>' : '';
+  if (R.view === 'crm' && !crm.enabled()) R.view = 'tasks';
+  if (R.view !== 'crm') root.classList.remove('in-crm');
   if (zLocked) {
     notes.renderPage(null); tasks.renderDetail(null);
     if (desk) { foldRail(null, []); mainPane(panes.zlock, NAVW); } else setPane(panes.zlock, 'has-nav');
@@ -602,6 +611,12 @@ export function render() {
     } else {
       secrets.renderVersion(null); setPane(panes.smain, 'has-nav'); secrets.renderMain(panes.smain);
     }
+  } else if (R.view === 'crm') {
+    // CRM: menu delle sue sezioni a sinistra (PC) o barra propria in basso (telefono).
+    notes.renderPage(null); tasks.renderDetail(null);
+    root.classList.add('in-crm');
+    if (desk) { foldRail(null, []); mainPane(panes.crm, NAVW); panes.crm.classList.add('pane-crm'); crm.render(panes.crm); }
+    else { setPane(panes.crm, 'full pane-crm'); crm.render(panes.crm); showNav = false; }
   } else if (R.view === 'search') {
     notes.renderPage(null); tasks.renderDetail(null);
     setPane(panes.search, 'has-nav pane-full'); search.render(panes.search);
@@ -616,11 +631,11 @@ function emptyMsg(t, s, extra = '') { $('.empty', panes.empty).innerHTML = `<b>$
 
 /** Cambia schermata. Su telefono le schermate di dettaglio entrano nella cronologia (tasto indietro). */
 function go(patch, { replace = false } = {}) {
-  notes.flush(); tasks.flush(); access.flush(); projects.flush(); meet.flush();
+  notes.flush(); tasks.flush(); access.flush(); projects.flush(); meet.flush(); crm.flush();
   const prev = { ...app.R };
   Object.assign(app.R, patch);
   const R = app.R;
-  const deeper = (R.page && R.page !== prev.page) || (R.task && R.task !== prev.task) || (R.proj && R.proj !== prev.proj) || (R.meet && R.meet !== prev.meet) || (R.acc && R.acc !== prev.acc) || (R.vent && R.vent !== prev.vent) || (R.sver && R.sver !== prev.sver);
+  const deeper = (R.page && R.page !== prev.page) || (R.task && R.task !== prev.task) || (R.proj && R.proj !== prev.proj) || (R.meet && R.meet !== prev.meet) || (R.cid && R.cid !== prev.cid) || (R.view === 'crm' && prev.view === 'crm' && R.cv !== prev.cv) || (R.acc && R.acc !== prev.acc) || (R.vent && R.vent !== prev.vent) || (R.sver && R.sver !== prev.sver);
   if (!mq.matches && deeper && !replace) history.pushState({ znk: { ...R } }, '');
   else history.replaceState({ znk: { ...R } }, '');
   const st = store.settings();
@@ -655,7 +670,7 @@ window.addEventListener('popstate', e => {
   const st = e.state && e.state.znk;
   notes.flush(); tasks.flush(); access.flush(); projects.flush(); meet.flush();
   if (st) Object.assign(app.R, st);
-  else Object.assign(app.R, { page: null, task: null, acc: null, vent: null, sver: null, proj: null, meet: null });
+  else Object.assign(app.R, { page: null, task: null, acc: null, vent: null, sver: null, proj: null, meet: null, cid: null });
   render();
 });
 mq.addEventListener('change', () => render());
@@ -679,10 +694,11 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !mod) {
     if (k === 'n') { e.preventDefault(); notes.newPage(); return; }
     if (k === 't') { e.preventDefault(); tasks.quickAdd(); return; }
+    if (k === '0' && crm.enabled()) { e.preventDefault(); go({ view: 'crm' }); return; }
     if (['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(k)) { e.preventDefault(); go({ view: ['tasks', 'notes', 'vault', 'secrets', 'access', 'search', 'settings', 'projects', 'meetings'][+k - 1] }); return; }
   }
   if (k === 'escape' && !isOverlayOpen() && !typing) {
-    if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.proj && app.R.view === 'projects') go({ proj: null }); else if (app.R.meet && app.R.view === 'meetings') go({ meet: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });
+    if (app.R.view === 'crm' && app.R.cid) go({ cid: null }); else if (app.R.page) go({ page: null }); else if (app.R.task) go({ task: null }); else if (app.R.proj && app.R.view === 'projects') go({ proj: null }); else if (app.R.meet && app.R.view === 'meetings') go({ meet: null }); else if (app.R.acc) go({ acc: null }); else if (app.R.vent && app.R.vent !== 'new') go({ vent: null }); else if (app.R.sver) go({ sver: null });
   }
 });
 
