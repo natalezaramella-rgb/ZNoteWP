@@ -133,7 +133,7 @@ final class AgendaScreen extends Screen {
             used++;
         }
         if (nt + nd + na == 0 && next == null) {
-            return t.setSingleList(new ItemList.Builder().setNoItemsMessage("Niente in programma per oggi e domani.").build()).build();
+            return t.setSingleList(new ItemList.Builder().setNoItemsMessage("Niente in programma per oggi e domani: tocca «Elenchi» per tutte le attività.").build()).build();
         }
         if (nt > 0) t.addSectionedList(SectionedItemList.create(today.build(), "Oggi"));
         if (nd > 0) t.addSectionedList(SectionedItemList.create(tomorrow.build(), "Domani"));
