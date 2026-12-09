@@ -25,6 +25,7 @@ import * as gtasks from './gtasks.js';
 import * as claude from './claude.js';
 import * as crm from './crm.js';
 import * as people from './people.js';
+import * as crmShared from './crm-shared.js';
 
 const root = document.getElementById('app');
 const mq = matchMedia('(min-width: 900px)');
@@ -197,9 +198,11 @@ async function enter({ readonly, fresh }) {
     // 3.0.0: la rubrica delle Riunioni diventa contatti e aziende cifrati (rubrica unica con il CRM).
     try { await people.migrate(); } catch (e) { console.warn('migrazione della rubrica', e); }
     importInbox().catch(e => console.warn(e));
+    if (crm.enabled()) crmShared.init().catch(e => console.warn('CRM', e));
     if (store.zOpen()) vault.ensureKeys().catch(e => console.warn('chiavi secrets', e));
   }
   started = true;
+  if (readonly && crm.enabled()) crmShared.init().catch(() => {});
   buildScreens();
   const p = new URLSearchParams(location.search);
   const doIt = p.get('do');
@@ -243,6 +246,7 @@ function startPolling() {
       if (ok && app.R && app.R.view === 'vault' && store.zOpen()) vault.refresh();
       if (ok && app.readonly) { app.readonly = false; toast('Di nuovo online: puoi modificare le note.'); }
       if (ok) gtasks.tick();
+      if (ok && crm.enabled()) { if (crmShared.ready()) crmShared.pull().catch(() => {}); else crmShared.init().catch(() => {}); }
     } catch (e) { /* */ }
   }, 25000);
 }
@@ -360,6 +364,7 @@ app.lock = async (expired = false, { auto = false } = {}) => {
   if (!expired) api('POST', 'lock', {}, { quiet: true }).catch(() => {});
   setSession(null);
   gtasks.forget();
+  crmShared.forget();
   store.forgetMemory();
   started = false;
   clearInterval(pollT);

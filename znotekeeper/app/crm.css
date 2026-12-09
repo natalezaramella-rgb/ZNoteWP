@@ -118,3 +118,16 @@
 .cimrow .field-in{min-height:38px;padding:6px 10px}
 .ciprev{display:flex;flex-wrap:wrap;gap:6px}
 .cidone{color:var(--accent);font-weight:650}
+.cwarn{border-color:var(--due);background:var(--due-soft)}
+.ctools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+.ctools .tfind{flex:1 1 240px}
+.cplgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.cpl{display:flex;flex-direction:column;gap:3px;text-align:left;margin:0}
+.cpl:hover{border-color:var(--accent)}
+.cpl small{color:var(--muted)}
+.cplt{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--accent)}
+.cplt em{color:var(--danger);font-style:normal}
+.cnum{width:100px;text-align:right;border:1px solid var(--line);background:var(--surface-2);border-radius:8px;padding:5px 8px}
+.cnum:focus{border-color:var(--accent);outline:none}
+.ctable tr[data-prod]{cursor:pointer}
+.ctable tr[data-prod]:hover td{background:var(--surface-2)}

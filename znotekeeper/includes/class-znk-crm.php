@@ -10,10 +10,351 @@ if (!defined('ABSPATH')) {
 class ZNK_Crm
 {
     const META = 'znk_crm';
+    const DB_VERSION = '1';
+    const MAX_DATA = 4 * 1024 * 1024;
+    /** Tipi condivisi: catalogo (categorie, prodotti, listini), obiettivi, copie per i superiori. */
+    const KINDS = ['category', 'product', 'pricelist', 'budget', 'sh'];
 
     public static function init()
     {
         add_action('admin_post_znk_crm', [__CLASS__, 'handle_admin']);
+        if (get_option('znk_crm_db') !== self::DB_VERSION) {
+            self::install();
+        }
+        add_action('rest_api_init', [__CLASS__, 'routes']);
+    }
+
+    public static function install()
+    {
+        global $wpdb;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $c = $wpdb->get_charset_collate();
+        $k = ZNK_DB::t('crm_keys');
+        $s = ZNK_DB::t('crm_shared');
+        dbDelta("CREATE TABLE $k (
+  user_id BIGINT UNSIGNED NOT NULL,
+  pub_enc TEXT NOT NULL,
+  gk TEXT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY  (user_id)
+) $c;");
+        dbDelta("CREATE TABLE $s (
+  id VARCHAR(40) NOT NULL,
+  kind VARCHAR(20) NOT NULL,
+  owner_id BIGINT UNSIGNED NOT NULL,
+  acl TEXT NULL,
+  data LONGTEXT NULL,
+  rev INT UNSIGNED NOT NULL DEFAULT 1,
+  seq BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  deleted TINYINT(1) NOT NULL DEFAULT 0,
+  updated_by BIGINT UNSIGNED NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY  (id),
+  KEY seq (seq),
+  KEY owner_id (owner_id)
+) $c;");
+        update_option('znk_crm_db', self::DB_VERSION);
+    }
+
+    /** Spazio cancellato: via la sua chiave e le sue copie per i superiori (catalogo e listini restano). */
+    public static function delete_user($uid)
+    {
+        global $wpdb;
+        $wpdb->delete(ZNK_DB::t('crm_keys'), ['user_id' => (int) $uid]);
+        $wpdb->query($wpdb->prepare('UPDATE ' . ZNK_DB::t('crm_shared') . " SET deleted = 1, data = NULL, seq = %d WHERE owner_id = %d AND kind IN ('sh','budget')", self::next_seq(), (int) $uid));
+        delete_user_meta((int) $uid, self::META);
+    }
+
+    // ===================== API (dati sempre cifrati nel browser) =====================
+
+    private static function r($route, $methods, $cb)
+    {
+        register_rest_route(ZNK_REST::NS, $route, [
+            'methods' => $methods,
+            'callback' => function ($req) use ($cb) {
+                $ctx = ZNK_Auth::session_from_request($req);
+                if (is_wp_error($ctx)) {
+                    return $ctx;
+                }
+                if (!empty($ctx['device']->scope)) {
+                    return new WP_Error('znk_scope', 'Collegamento non valido per il CRM.', ['status' => 403]);
+                }
+                $uid = (int) $ctx['user']->user_id;
+                if (!self::is_on($uid)) {
+                    return new WP_Error('znk_crm_off', 'Il CRM non è attivo per il tuo utente.', ['status' => 403]);
+                }
+                return call_user_func([__CLASS__, $cb], $req, $uid);
+            },
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    public static function routes()
+    {
+        self::r('/crm/keys', 'GET', 'keys_get');
+        self::r('/crm/keys/pub', 'POST', 'keys_pub');
+        self::r('/crm/keys/init', 'POST', 'keys_init');
+        self::r('/crm/keys/grant', 'POST', 'keys_grant');
+        self::r('/crm/shared', 'GET', 'shared_get');
+        self::r('/crm/shared', 'POST', 'shared_put');
+        self::r('/crm/assign', 'POST', 'assign');
+    }
+
+    private static function err($code, $msg, $status = 400)
+    {
+        return new WP_Error($code, $msg, ['status' => $status]);
+    }
+
+    private static function json($req)
+    {
+        $p = $req->get_json_params();
+        return is_array($p) ? $p : [];
+    }
+
+    public static function is_cat($uid)
+    {
+        return self::get($uid)['cat'] || user_can((int) $uid, 'manage_options');
+    }
+
+    private static function valid_box($b)
+    {
+        return is_array($b) && isset($b['iv'], $b['ct']) && is_string($b['iv']) && is_string($b['ct']) && strlen($b['ct']) < 4096 && (!isset($b['e']) || (is_string($b['e']) && strlen($b['e']) < 400));
+    }
+
+    public static function keys_get($req, $uid)
+    {
+        global $wpdb;
+        $rows = $wpdb->get_results('SELECT user_id, pub_enc, gk FROM ' . ZNK_DB::t('crm_keys'), OBJECT_K);
+        $members = [];
+        foreach (array_keys(self::members()) as $id) {
+            $r = isset($rows[$id]) ? $rows[$id] : null;
+            $members[] = ['id' => $id, 'pub' => $r ? $r->pub_enc : null, 'has' => $r && $r->gk ? true : false];
+        }
+        $mine = isset($rows[$uid]) ? $rows[$uid] : null;
+        $any = false;
+        foreach ($rows as $r) {
+            if ($r->gk) {
+                $any = true;
+                break;
+            }
+        }
+        return ['uid' => $uid, 'pub' => $mine ? $mine->pub_enc : null, 'gk' => $mine && $mine->gk ? json_decode($mine->gk, true) : null, 'any' => $any, 'members' => $members];
+    }
+
+    public static function keys_pub($req, $uid)
+    {
+        global $wpdb;
+        $p = self::json($req);
+        $pub = isset($p['pub']) && is_string($p['pub']) && strlen($p['pub']) < 400 ? $p['pub'] : '';
+        if (!$pub || base64_decode($pub, true) === false) {
+            return self::err('znk_bad', 'Chiave non valida.');
+        }
+        $t = ZNK_DB::t('crm_keys');
+        $cur = $wpdb->get_row($wpdb->prepare("SELECT pub_enc FROM $t WHERE user_id = %d", $uid));
+        if ($cur && $cur->pub_enc === $pub) {
+            return ['ok' => true];
+        }
+        // Chiave nuova (altro dispositivo o dati azzerati): la chiave di gruppo va riconsegnata da un collega.
+        $wpdb->replace($t, ['user_id' => $uid, 'pub_enc' => $pub, 'gk' => null, 'updated_at' => ZNK_DB::now()]);
+        return ['ok' => true];
+    }
+
+    public static function keys_init($req, $uid)
+    {
+        global $wpdb;
+        $p = self::json($req);
+        $t = ZNK_DB::t('crm_keys');
+        if ((int) $wpdb->get_var("SELECT COUNT(*) FROM $t WHERE gk IS NOT NULL")) {
+            return self::err('znk_exists', 'La chiave del CRM esiste già: attendi che un collega te la consegni.', 409);
+        }
+        if (!self::valid_box(isset($p['gk']) ? $p['gk'] : null)) {
+            return self::err('znk_bad', 'Chiave non valida.');
+        }
+        $n = $wpdb->update($t, ['gk' => wp_json_encode($p['gk']), 'updated_at' => ZNK_DB::now()], ['user_id' => $uid]);
+        return $n ? ['ok' => true] : self::err('znk_bad', 'Prima pubblica la tua chiave.');
+    }
+
+    public static function keys_grant($req, $uid)
+    {
+        global $wpdb;
+        $t = ZNK_DB::t('crm_keys');
+        if (!$wpdb->get_var($wpdb->prepare("SELECT gk FROM $t WHERE user_id = %d", $uid))) {
+            return self::err('znk_nokey', 'Non hai ancora la chiave del CRM.', 403);
+        }
+        $p = self::json($req);
+        $members = self::members();
+        $done = 0;
+        foreach (array_slice(isset($p['grants']) && is_array($p['grants']) ? $p['grants'] : [], 0, 200) as $g) {
+            $to = isset($g['uid']) ? (int) $g['uid'] : 0;
+            if (!$to || !isset($members[$to]) || !self::valid_box(isset($g['gk']) ? $g['gk'] : null) || !isset($g['pub'])) {
+                continue;
+            }
+            // Solo a chi non ce l'ha, e solo per la chiave pubblica che il browser ha usato.
+            $done += (int) $wpdb->query($wpdb->prepare("UPDATE $t SET gk = %s, updated_at = %s WHERE user_id = %d AND gk IS NULL AND pub_enc = %s", wp_json_encode($g['gk']), ZNK_DB::now(), $to, (string) $g['pub']));
+        }
+        return ['granted' => $done];
+    }
+
+    /** Chi può leggere un elemento condiviso. */
+    private static function can_read($uid, $r, $team = null, $cat = null)
+    {
+        $cat = $cat === null ? self::is_cat($uid) : $cat;
+        $team = $team === null ? self::team($uid) : $team;
+        $acl = $r->acl ? json_decode($r->acl, true) : [];
+        $acl = is_array($acl) ? array_map('intval', $acl) : [];
+        switch ($r->kind) {
+            case 'category':
+            case 'product':
+                return true;
+            case 'pricelist':
+                return $cat || in_array($uid, $acl, true) || (bool) array_intersect($acl, $team);
+            case 'budget':
+                return (int) $r->owner_id === $uid || in_array($uid, $acl, true) || (bool) array_intersect($acl, $team);
+            case 'sh':
+                return (int) $r->owner_id === $uid || in_array((int) $r->owner_id, $team, true);
+        }
+        return false;
+    }
+
+    public static function shared_get($req, $uid)
+    {
+        global $wpdb;
+        $t = ZNK_DB::t('crm_shared');
+        $since = max(0, (int) $req->get_param('since'));
+        $team = self::team($uid);
+        $cat = self::is_cat($uid);
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT id, kind, owner_id, acl, data, rev, seq, deleted, updated_by, updated_at FROM $t WHERE seq > %d ORDER BY seq LIMIT 3000", $since));
+        $out = [];
+        $max = $since;
+        foreach ($rows as $r) {
+            $max = max($max, (int) $r->seq);
+            if (!self::can_read($uid, $r, $team, $cat)) {
+                continue;
+            }
+            $out[] = ['id' => $r->id, 'kind' => $r->kind, 'owner' => (int) $r->owner_id, 'acl' => $r->acl ? json_decode($r->acl, true) : [], 'data' => $r->deleted ? null : $r->data, 'rev' => (int) $r->rev, 'deleted' => (bool) $r->deleted, 'by' => (int) $r->updated_by, 'at' => $r->updated_at . 'Z'];
+        }
+        // Elenco completo di ciò che si può vedere ora (per togliere ciò che non è più assegnato).
+        $alive = [];
+        foreach ($wpdb->get_results("SELECT id, kind, owner_id, acl FROM $t WHERE deleted = 0") as $r) {
+            if (self::can_read($uid, $r, $team, $cat)) {
+                $alive[] = $r->id;
+            }
+        }
+        return ['items' => $out, 'seq' => $max, 'more' => count($rows) === 3000, 'alive' => $alive];
+    }
+
+    private static function next_seq()
+    {
+        global $wpdb;
+        $t = ZNK_DB::t('crm_shared');
+        return 1 + (int) $wpdb->get_var("SELECT COALESCE(MAX(seq),0) FROM $t");
+    }
+
+    /** Scrive uno o più elementi: [{id, kind, data, acl?, deleted?, base_rev?}]. */
+    public static function shared_put($req, $uid)
+    {
+        global $wpdb;
+        $t = ZNK_DB::t('crm_shared');
+        $p = self::json($req);
+        $cat = self::is_cat($uid);
+        $team = self::team($uid);
+        $members = self::members();
+        $res = [];
+        foreach (array_slice(isset($p['items']) && is_array($p['items']) ? $p['items'] : [], 0, 300) as $it) {
+            $id = isset($it['id']) && is_string($it['id']) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $it['id']) ? $it['id'] : '';
+            $kind = isset($it['kind']) && in_array($it['kind'], self::KINDS, true) ? $it['kind'] : '';
+            $del = !empty($it['deleted']);
+            $data = isset($it['data']) && is_string($it['data']) ? $it['data'] : '';
+            if (!$id || !$kind || (!$del && ($data === '' || strlen($data) > self::MAX_DATA))) {
+                $res[] = ['id' => $id, 'error' => 'znk_bad'];
+                continue;
+            }
+            $cur = $wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE id = %s", $id));
+            if ($cur && $cur->kind !== $kind) {
+                $res[] = ['id' => $id, 'error' => 'znk_kind'];
+                continue;
+            }
+            $acl = isset($it['acl']) && is_array($it['acl']) ? array_values(array_unique(array_filter(array_map('intval', $it['acl']), function ($x) use ($members) {
+                return isset($members[$x]);
+            }))) : null;
+            // Permessi di scrittura.
+            $ok = false;
+            if (in_array($kind, ['category', 'product', 'pricelist'], true)) {
+                $ok = $cat;
+            } elseif ($kind === 'budget') {
+                // Il superiore scrive gli obiettivi dei suoi; l'acl è l'agente.
+                $target = $acl !== null ? $acl : ($cur ? (array) json_decode($cur->acl, true) : []);
+                $ok = $target && !array_diff(array_map('intval', $target), $team) && (!$cur || (int) $cur->owner_id === $uid || !array_diff(array_map('intval', (array) json_decode($cur->acl, true)), $team));
+                $ok = $ok || user_can($uid, 'manage_options');
+            } elseif ($kind === 'sh') {
+                $ok = !$cur || (int) $cur->owner_id === $uid;
+                $acl = null;
+            }
+            if (!$ok) {
+                $res[] = ['id' => $id, 'error' => 'znk_forbidden'];
+                continue;
+            }
+            if ($cur && isset($it['base_rev']) && (int) $it['base_rev'] !== (int) $cur->rev && empty($it['force'])) {
+                $res[] = ['id' => $id, 'error' => 'znk_conflict', 'rev' => (int) $cur->rev];
+                continue;
+            }
+            $row = [
+                'kind' => $kind,
+                'data' => $del ? null : $data,
+                'deleted' => $del ? 1 : 0,
+                'seq' => self::next_seq(),
+                'updated_by' => $uid,
+                'updated_at' => ZNK_DB::now(),
+            ];
+            if ($acl !== null) {
+                $row['acl'] = wp_json_encode($acl);
+            }
+            if ($cur) {
+                $row['rev'] = (int) $cur->rev + 1;
+                $wpdb->update($t, $row, ['id' => $id]);
+            } else {
+                $row['id'] = $id;
+                $row['owner_id'] = $uid;
+                $row['rev'] = 1;
+                if (!isset($row['acl'])) {
+                    $row['acl'] = '[]';
+                }
+                $wpdb->insert($t, $row);
+            }
+            $res[] = ['id' => $id, 'rev' => $row['rev'], 'seq' => $row['seq']];
+        }
+        return ['results' => $res];
+    }
+
+    /** Assegna un listino agli agenti (gestione catalogo: chiunque; superiore: solo i suoi). */
+    public static function assign($req, $uid)
+    {
+        global $wpdb;
+        $t = ZNK_DB::t('crm_shared');
+        $p = self::json($req);
+        $id = isset($p['id']) && is_string($p['id']) ? $p['id'] : '';
+        $cur = $wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE id = %s AND kind = 'pricelist' AND deleted = 0", $id));
+        if (!$cur) {
+            return self::err('znk_not_found', 'Listino non trovato.', 404);
+        }
+        $want = array_values(array_unique(array_map('intval', isset($p['uids']) && is_array($p['uids']) ? $p['uids'] : [])));
+        $members = self::members();
+        $want = array_values(array_filter($want, function ($x) use ($members) {
+            return isset($members[$x]);
+        }));
+        $old = array_map('intval', (array) json_decode($cur->acl, true));
+        if (!self::is_cat($uid)) {
+            $team = self::team($uid);
+            if (!self::can_read($uid, $cur, $team, false)) {
+                return self::err('znk_forbidden', 'Non puoi assegnare questo listino.', 403);
+            }
+            // Il superiore cambia solo i suoi: gli altri restano come sono.
+            $keep = array_diff($old, $team);
+            $want = array_values(array_unique(array_merge($keep, array_intersect($want, $team))));
+        }
+        sort($want);
+        $wpdb->update($t, ['acl' => wp_json_encode($want), 'seq' => self::next_seq(), 'updated_at' => ZNK_DB::now()], ['id' => $id]);
+        return ['acl' => $want];
     }
 
     /** @return array{on:bool,boss:int,cat:bool} */

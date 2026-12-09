@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.1.0
+Stable tag: 3.2.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -211,3 +211,9 @@ Versione 3.1.0: CRM › Importa. Aziende e contatti da Excel (.xlsx), CSV (anche
 Contatti e vCard (.vcf, anche dal telefono). Il file si legge sul dispositivo; colonne riconosciute da sole e modificabili,
 riga delle intestazioni trovata da sola, un'azienda con più referenti e ruoli, niente doppioni (si completano i dati già
 presenti senza sovrascriverli).
+
+Versione 3.2.0: CRM › Catalogo. Prodotti, linee di prodotto e listini condivisi tra gli utenti del CRM e cifrati con una
+chiave di gruppo che il sito non conosce (ogni utente ha una sua coppia di chiavi; chi ha già la chiave la consegna da sola
+ai colleghi nuovi quando apre l'app). Modifica chi ha «gestione catalogo». Listini generali con prezzo e sconto massimo per
+voce, listini cliente con prezzi dedicati (legati per codice cliente o P. IVA). Il responsabile assegna i listini ai suoi
+agenti; ogni agente vede solo i suoi. Importazione dei prodotti da Excel o CSV.
