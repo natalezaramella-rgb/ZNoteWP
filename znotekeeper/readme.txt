@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.7.0
+Stable tag: 3.7.1
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -249,3 +249,6 @@ spunta un'attività, e un elenco delle azioni assegnate a te nelle riunioni e ne
 riunioni e appuntamenti del CRM 15 minuti prima con il luogo) vengono letti ad alta voce: rispondendo a voce si aggiunge un'attività. «Detta»
 crea un'attività o un appunto nel Diario. Il collegamento dell'app ora legge anche riunioni, progetti e nomi delle sezioni
 del Diario e può creare solo pagine nuove; mai segreti, allegati, disegni o modifiche ai contenuti esistenti.
+
+Versione 3.7.1: app Android 2.1.0 con gli appuntamenti del CRM in Android Auto («Prossima tappa», Naviga, Chiama,
+promemoria 15 minuti prima di ogni visita).
