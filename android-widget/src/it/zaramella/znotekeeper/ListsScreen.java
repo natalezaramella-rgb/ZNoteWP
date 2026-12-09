@@ -33,7 +33,7 @@ final class ListsScreen extends Screen {
         }
     }
 
-    private static Agenda.Entry entry(JSONObject t, String listTitle) {
+    static Agenda.Entry entry(JSONObject t, String listTitle) {
         JSONObject d = t.optJSONObject("d");
         if (d == null) d = new JSONObject();
         Agenda.Entry e = new Agenda.Entry();

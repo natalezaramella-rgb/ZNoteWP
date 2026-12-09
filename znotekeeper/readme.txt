@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.7.3
+Stable tag: 3.8.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -258,3 +258,7 @@ messaggio» perché dichiarava anche le notifiche di messaggistica): nuovo pulsa
 per elenco. I promemoria con risposta restano sul telefono, non più in auto.
 
 Versione 3.7.3: app Android 2.1.1 compilata (pulsante «Elenchi» in Android Auto).
+
+Versione 3.8.0: app Android 2.2.0. Android Auto accetta con «Origini sconosciute» solo le app audio: ZNoteKeeper ora
+compare come app audio. Si sfogliano Oggi, Domani, Azioni ed Elenchi; toccando una voce la si ascolta (sintesi vocale),
+con «Fatto» e avanti/indietro; «Riproduci» legge il riepilogo di oggi. Le schermate restano per il Play Store.

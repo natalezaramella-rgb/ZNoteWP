@@ -1,6 +1,6 @@
 package it.zaramella.znotekeeper;
 
 final class BuildInfo {
-    static final String VERSION = "2.1.1";
+    static final String VERSION = "2.2.0";
     private BuildInfo() {}
 }
