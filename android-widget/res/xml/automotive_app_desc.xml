@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- media: Android Auto con «Origini sconosciute» accetta le app audio, non quelle a schermate (template)
+     se non installate dal Play Store. template resta per un'eventuale pubblicazione sul Play Store.
+     Niente «notification»: farebbe trattare l'app come messaggistica. -->
 <automotiveApp>
+    <uses name="media" />
     <uses name="template" />
-    <uses name="notification" />
 </automotiveApp>

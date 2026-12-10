@@ -92,7 +92,7 @@ final class AgendaScreen extends Screen {
     @Override
     public Template onGetTemplate() {
         ListTemplate.Builder t = new ListTemplate.Builder().setTitle("ZNoteKeeper").setHeaderAction(Action.APP_ICON);
-        Action dict = new Action.Builder().setTitle("Detta").setOnClickListener(() -> getScreenManager().push(new DictateScreen(getCarContext()))).build();
+        Action dict = new Action.Builder().setTitle("Elenchi").setOnClickListener(() -> getScreenManager().push(new ListsScreen(getCarContext(), this, null))).build();
         Action upd = new Action.Builder().setTitle("Aggiorna").setOnClickListener(() -> refresh(true)).build();
         t.setActionStrip(new ActionStrip.Builder().addAction(dict).addAction(upd).build());
         if (!Store.paired(getCarContext())) {
@@ -133,7 +133,7 @@ final class AgendaScreen extends Screen {
             used++;
         }
         if (nt + nd + na == 0 && next == null) {
-            return t.setSingleList(new ItemList.Builder().setNoItemsMessage("Niente in programma per oggi e domani.").build()).build();
+            return t.setSingleList(new ItemList.Builder().setNoItemsMessage("Niente in programma per oggi e domani: tocca «Elenchi» per tutte le attività.").build()).build();
         }
         if (nt > 0) t.addSectionedList(SectionedItemList.create(today.build(), "Oggi"));
         if (nd > 0) t.addSectionedList(SectionedItemList.create(tomorrow.build(), "Domani"));

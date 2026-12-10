@@ -78,6 +78,7 @@ final class DetailScreen extends Screen {
             String when = e.type == Agenda.ACTION
                     ? (e.day.length() == 10 ? "Scadenza: " + Agenda.dayLabel(e.day) : "Senza scadenza")
                     : (e.late ? "In ritardo" : Agenda.dayLabel(e.day)) + (e.time.isEmpty() ? "" : " alle " + e.time);
+            if (when.trim().isEmpty()) when = "Senza data";
             p.addRow(new Row.Builder().setTitle(kind).addText(when).build());
             if (!e.place.isEmpty()) p.addRow(new Row.Builder().setTitle("Dove").addText(e.place).build());
             if (!e.where.isEmpty()) p.addRow(new Row.Builder().setTitle(e.type == Agenda.TASK ? "Elenco" : e.type == Agenda.MEETING ? "Progetto" : e.type == Agenda.VISIT ? "Cosa" : "Da").addText(e.where).build());
