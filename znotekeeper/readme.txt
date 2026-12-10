@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.10.0
+Stable tag: 3.11.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -272,3 +272,9 @@ CRM, ricerche) compare il menu dei tag già usati; continuando a scrivere (#cli)
 iniziano così, poi quelli che lo contengono, poi quelli che gli somigliano. Nei campi tag di attività, progetti e CRM il
 menu compare già al tocco. Su telefono funziona anche con le tastiere che compongono le parole (Gboard), si sceglie col
 tocco e il menu resta sopra la tastiera. Esclusi Foglio segreto e I miei secrets.
+
+Versione 3.11.0: evidenziatore e colore del testo in tutti gli editor (Diario, attività, progetti, riunioni, segreti).
+Pulsanti «ab» (evidenziatore: giallo, verde, azzurro, rosa, arancione) e «A» (colore: rosso, arancione, verde, blu,
+viola, grigio) nella barra; ✕ toglie. Senza selezione vale per la parola sotto il cursore; Ctrl+Maiusc+H evidenzia
+con l'ultimo colore. Nel Markdown restano come HTML in linea con una classe (<mark class="hl-y">, <span class="tc-r">),
+mai con style: i colori veri li decide il tema chiaro/scuro. Nel report email delle riunioni diventano stili in linea.

@@ -12,6 +12,22 @@ const purifyCfg = {
   FORBID_ATTR: ['style', 'srcset'],
 };
 
+// Evidenziatore e colore del testo (3.11.0): salvati in Markdown come HTML in linea con una classe
+// (<mark class="hl-y">, <span class="tc-r">), mai con style: i colori veri li decide il CSS del tema chiaro/scuro.
+export const HL = [['y', 'Giallo'], ['g', 'Verde'], ['b', 'Azzurro'], ['p', 'Rosa'], ['o', 'Arancione']];
+export const TC = [['r', 'Rosso'], ['o', 'Arancione'], ['g', 'Verde'], ['b', 'Blu'], ['v', 'Viola'], ['m', 'Grigio']];
+/** Colori per le email (sfondo bianco), dove le classi non valgono. */
+export const MAIL_HL = { y: '#FFF1A8', g: '#CFF2D8', b: '#CFE6FF', p: '#FFD6E7', o: '#FFE0BF' };
+export const MAIL_TC = { r: '#C62828', o: '#C2560A', g: '#1E7A44', b: '#2F62C9', v: '#7A47C2', m: '#6B7280' };
+const HL_KEYS = HL.map(x => x[0]), TC_KEYS = TC.map(x => x[0]);
+/** Chiave del colore di un elemento: 'hl-y', 'tc-r'… oppure ''. */
+export function colorKey(node) {
+  if (!node || node.nodeType !== 1) return '';
+  if (node.nodeName === 'MARK') { const m = /(?:^|\s)hl-([a-z])(?:\s|$)/.exec(node.className || ''); return 'hl-' + (m && HL_KEYS.includes(m[1]) ? m[1] : 'y'); }
+  if (node.nodeName === 'SPAN') { const m = /(?:^|\s)tc-([a-z])(?:\s|$)/.exec(node.className || ''); return m && TC_KEYS.includes(m[1]) ? 'tc-' + m[1] : ''; }
+  return '';
+}
+
 export function sanitize(html) {
   return DOMPurify.sanitize(html, purifyCfg);
 }
@@ -38,6 +54,8 @@ export function mdToHtml(md) {
     }
   });
   root.querySelectorAll('input').forEach(i => i.remove());
+  // Solo le classi di colore conosciute restano su mark e span.
+  root.querySelectorAll('mark, span').forEach(x => { const k = colorKey(x); if (k) x.className = k; else if (x.nodeName === 'SPAN') x.replaceWith(...x.childNodes); else x.className = 'hl-y'; });
   // Righe vuote volute (&nbsp; in Markdown): paragrafo vuoto vero, senza spazio dentro.
   root.querySelectorAll('p').forEach(p => { if (p.childNodes.length === 1 && p.firstChild.nodeType === 3 && p.firstChild.textContent === '\u00a0') p.innerHTML = '<br>'; });
   root.querySelectorAll('img').forEach(img => {
@@ -90,6 +108,14 @@ td.addRule('znkLink', {
   filter: node => node.nodeName === 'A' && node.hasAttribute('data-znk'),
   replacement: (c, node) => `[${c.replace(/[[\]]/g, '')}](znk:${node.getAttribute('data-znk')})`,
 });
+td.addRule('colorMark', {
+  filter: node => node.nodeName === 'MARK',
+  replacement: (c, node) => c.trim() ? `<mark class="${colorKey(node)}">${c}</mark>` : c,
+});
+td.addRule('colorSpan', {
+  filter: node => node.nodeName === 'SPAN' && !!colorKey(node),
+  replacement: (c, node) => c.trim() ? `<span class="${colorKey(node)}">${c}</span>` : c,
+});
 td.addRule('strikeS', { filter: ['s', 'strike'], replacement: c => `~~${c}~~` });
 td.addRule('underline', { filter: ['u'], replacement: c => c });
 td.addRule('divs', { filter: node => node.nodeName === 'DIV' && !node.classList.length, replacement: c => `\n\n${c}\n\n` });
@@ -122,6 +148,7 @@ export function emailHtmlToMd(html, cidMap = {}) {
 export function mdText(md) {
   return String(md || '')
     .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\/?(?:mark|span)\b[^>]*>/gi, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

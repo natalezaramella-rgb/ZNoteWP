@@ -29,6 +29,22 @@
   --mail:#93ABEC; --mail-soft:#1D2744; --scrim:rgba(0,0,0,.55);
   --s1:#F08A3E; --s2:#4CC07A; --s3:#6F95E8; --s4:#A881E3; --s5:#E9709B; --s6:#3CC0C9;
   color-scheme:dark}
+/* Evidenziatore e colore del testo (3.11.0): classi salvate nel Markdown, colori decisi dal tema */
+:root{--hl-y:#FFEE8A; --hl-g:#C9F0D4; --hl-b:#CDE4FF; --hl-p:#FFD3E5; --hl-o:#FFDDB8; --tc-r:#C62828; --tc-o:#C2560A; --tc-g:#1E7A44; --tc-b:#2F62C9; --tc-v:#7A47C2; --tc-m:#6B7280}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--hl-y:rgba(255,213,0,.34); --hl-g:rgba(76,192,122,.34); --hl-b:rgba(80,160,255,.36); --hl-p:rgba(233,112,155,.38); --hl-o:rgba(240,138,62,.38); --tc-r:#FF7A72; --tc-o:#FFA45C; --tc-g:#5FD38E; --tc-b:#7FA8FF; --tc-v:#BE98FF; --tc-m:#9AA5AF}}
+:root[data-theme="dark"]{--hl-y:rgba(255,213,0,.34); --hl-g:rgba(76,192,122,.34); --hl-b:rgba(80,160,255,.36); --hl-p:rgba(233,112,155,.38); --hl-o:rgba(240,138,62,.38); --tc-r:#FF7A72; --tc-o:#FFA45C; --tc-g:#5FD38E; --tc-b:#7FA8FF; --tc-v:#BE98FF; --tc-m:#9AA5AF}
+mark[class^="hl-"]{color:inherit;border-radius:3px;padding:0 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+mark.hl-y{background:var(--hl-y)} mark.hl-g{background:var(--hl-g)} mark.hl-b{background:var(--hl-b)} mark.hl-p{background:var(--hl-p)} mark.hl-o{background:var(--hl-o)}
+span.tc-r{color:var(--tc-r)} span.tc-o{color:var(--tc-o)} span.tc-g{color:var(--tc-g)} span.tc-b{color:var(--tc-b)} span.tc-v{color:var(--tc-v)} span.tc-m{color:var(--tc-m)}
+.etools .b-hl{background:var(--hl-y);color:var(--ink);border-radius:4px;padding:0 4px;font-weight:800;line-height:1.3}
+.etools .b-tc{font-weight:800;border-bottom:3px solid var(--tc-r);line-height:1.1;padding:0 2px}
+.cpop{position:fixed;z-index:1000;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:8px 10px 10px}
+.cpop-t{font-size:12px;color:var(--muted);font-weight:700;margin:0 2px 6px}
+.cpop-row{display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 32px)}
+.cpop .sw{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);display:grid;place-items:center;font-weight:800;font-size:15px;cursor:pointer;padding:0}
+.cpop .sw:hover,.cpop .sw:focus-visible{border-color:var(--accent)}
+.cpop .sw mark{padding:0 4px}
+.cpop .sw.none{color:var(--muted)}
 [hidden]{display:none!important}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}

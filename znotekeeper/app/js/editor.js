@@ -1,15 +1,16 @@
 // Editor visuale (contenteditable) che salva in Markdown.
 import { ic } from './icons.js';
 import { $, $$, esc, debounce, promptDialog, choose, toast, pickFile } from './ui.js';
-import { mdToHtml, htmlToMd, sanitize } from './md.js';
+import { mdToHtml, htmlToMd, sanitize, HL, TC, colorKey } from './md.js';
 import * as store from './store.js';
 import { drawingToBlobURL } from './draw.js';
 
-const FULL = ['p', 'h1', 'h2', 'h3', '|', 'bold', 'italic', 'strike', 'code', 'link', '|', 'ul', 'ol', 'todo', 'quote', 'table', 'hr', '|', 'image', 'drawing', 'totask', '|', 'undo', 'redo'];
-const SMALL = ['bold', 'italic', 'strike', 'code', 'link', '|', 'ul', 'ol', 'todo', '|', 'image', 'drawing'];
+const FULL = ['p', 'h1', 'h2', 'h3', '|', 'bold', 'italic', 'strike', 'hilite', 'color', 'code', 'link', '|', 'ul', 'ol', 'todo', 'quote', 'table', 'hr', '|', 'image', 'drawing', 'totask', '|', 'undo', 'redo'];
+const SMALL = ['bold', 'italic', 'strike', 'hilite', 'color', 'code', 'link', '|', 'ul', 'ol', 'todo', '|', 'image', 'drawing'];
 const LABEL = {
   p: ['T', 'Testo normale'], h1: ['H1', 'Titolo 1'], h2: ['H2', 'Titolo 2'], h3: ['H3', 'Titolo 3'],
   bold: ['B', 'Grassetto (Ctrl+B)'], italic: ['<i style="font-family:Georgia,serif">I</i>', 'Corsivo (Ctrl+I)'], strike: ['<s>S</s>', 'Barrato'],
+  hilite: ['<span class="b-hl">ab</span>', 'Evidenziatore (Ctrl+Maiusc+H)'], color: ['<span class="b-tc">A</span>', 'Colore del testo'],
   code: [ic('code'), 'Codice'], link: [ic('link'), 'Link (Ctrl+K nel testo)'], ul: [ic('list'), 'Elenco puntato'], ol: [ic('ol'), 'Elenco numerato'],
   todo: [ic('todo'), 'Caselle da spuntare'], quote: [ic('quote'), 'Citazione'], table: [ic('table'), 'Tabella'], hr: [ic('hr'), 'Linea'],
   image: [ic('photo'), 'Immagine o foto'], drawing: [ic('pen'), 'Disegno'], totask: [ic('tasks'), 'Trasforma la casella in attività'],
@@ -110,6 +111,7 @@ export class Editor {
     bar.addEventListener('click', e => {
       const b = e.target.closest('[data-cmd]');
       if (!b || this.ro) return;
+      this.lastBtn = b;
       this.cmd(b.dataset.cmd);
     });
   }
@@ -167,7 +169,103 @@ export class Editor {
       case 'image': return this.image();
       case 'drawing': return this.drawing();
       case 'totask': return this.toTask();
+      case 'hilite': case 'color': return this.palette(c === 'hilite' ? 'hl' : 'tc');
     }
+  }
+
+  // ---------- Evidenziatore e colore del testo (3.11.0) ----------
+  /** Tavolozza vicino al pulsante premuto: un tocco applica il colore al testo selezionato. */
+  palette(kind) {
+    this.saveRange();
+    const old = document.querySelector('.cpop'); if (old) old.remove();
+    const list = kind === 'hl' ? HL : TC;
+    const name = kind === 'hl' ? 'Evidenziatore' : 'Colore del testo';
+    const pop = document.createElement('div');
+    pop.className = 'cpop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', name);
+    pop.innerHTML = `<div class="cpop-t">${name}</div><div class="cpop-row">${list.map(([k, n]) =>
+      `<button type="button" class="sw" data-k="${k}" title="${esc(n)}" aria-label="${esc(n)}">${kind === 'hl' ? `<mark class="hl-${k}">ab</mark>` : `<span class="tc-${k}">A</span>`}</button>`).join('')}<button type="button" class="sw none" data-k="" title="Nessuno" aria-label="${kind === 'hl' ? 'Togli evidenziazione' : 'Togli colore'}">${ic('close')}</button></div>`;
+    document.body.appendChild(pop);
+    const anchor = (this.lastBtn && this.lastBtn.isConnected ? this.lastBtn : this.el).getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight, vw = innerWidth, vh = window.visualViewport ? visualViewport.height : innerHeight;
+    let top = anchor.bottom + 6; if (top + h > vh - 6) top = Math.max(6, anchor.top - h - 6);
+    pop.style.left = Math.max(6, Math.min(vw - w - 6, anchor.left + anchor.width / 2 - w / 2)) + 'px';
+    pop.style.top = top + 'px';
+    const close = () => { pop.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); };
+    const out = e => { if (!pop.contains(e.target)) close(); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); this.restoreRange(); } };
+    setTimeout(() => { document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true); }, 0);
+    pop.addEventListener('mousedown', e => e.preventDefault());
+    pop.addEventListener('click', e => {
+      const b = e.target.closest('[data-k]');
+      if (!b) return;
+      close();
+      this.restoreRange();
+      if (kind === 'hl' && b.dataset.k) this.lastHl = b.dataset.k;
+      this.applyColor(kind, b.dataset.k);
+    });
+  }
+
+  /** Applica (o toglie, con k vuoto) evidenziatore o colore al testo selezionato. */
+  applyColor(kind, k) {
+    if (this.ro) return;
+    const s = getSelection();
+    if (!s.rangeCount || !this.el.contains(s.anchorNode)) return;
+    if (s.isCollapsed) {
+      // Nessuna selezione: vale per la parola sotto il cursore.
+      try { s.modify('move', 'backward', 'word'); s.modify('extend', 'forward', 'word'); } catch (e) { /* */ }
+      if (s.isCollapsed || !s.toString().trim()) { toast('Seleziona prima il testo'); return; }
+      const t = s.toString(), n = t.length - t.replace(/\s+$/, '').length;
+      for (let i = 0; i < n; i++) { try { s.modify('extend', 'backward', 'character'); } catch (e) { break; } }
+    }
+    // Il browser avvolge la selezione con un colore «segnaposto» (anche su più paragrafi), poi lo trasformiamo in classe.
+    const SENT = '#010203';
+    try { document.execCommand('styleWithCSS', false, kind === 'hl'); } catch (e) { /* */ }
+    document.execCommand(kind === 'hl' ? 'hiliteColor' : 'foreColor', false, SENT);
+    try { document.execCommand('styleWithCSS', false, false); } catch (e) { /* */ }
+    const probe = document.createElement('i');
+    const canon = v => { probe.style.color = ''; probe.style.color = v || ''; return probe.style.color; };
+    const sent = canon(SENT);
+    const tag = kind === 'hl' ? 'MARK' : 'SPAN';
+    const same = el => el && el.nodeType === 1 && el.nodeName === tag && colorKey(el).startsWith(kind + '-');
+    const made = [];
+    for (const x of [...this.el.querySelectorAll('[style], font[color]')]) {
+      const hit = kind === 'hl' ? canon(x.style.backgroundColor) === sent
+        : canon(x.style.color) === sent || (x.nodeName === 'FONT' && canon(x.getAttribute('color')) === sent);
+      if (!hit) continue;
+      const n = document.createElement(tag.toLowerCase());
+      n.className = `${kind}-${k || 'y'}`;
+      while (x.firstChild) n.appendChild(x.firstChild);
+      x.replaceWith(n);
+      made.push(n);
+    }
+    let first = null, last = null;
+    for (const n of made) {
+      if (!n.isConnected) continue;
+      // Niente colori dello stesso tipo dentro il nuovo, e il nuovo esce da quello che lo conteneva.
+      $$(tag.toLowerCase(), n).filter(same).forEach(d => d.replaceWith(...d.childNodes));
+      for (let a = n.parentNode; a && a !== this.el; a = a.parentNode) if (same(a)) { this.liftOut(n, a); break; }
+      const kids = [...n.childNodes];
+      if (!k || !n.textContent) { n.replaceWith(...kids); if (kids.length) { first = first || kids[0]; last = kids[kids.length - 1]; } }
+      else { first = first || n; last = n; }
+    }
+    // Resti del browser (style e font senza classe) non vanno salvati.
+    this.el.querySelectorAll('span[style]:not([class]), font').forEach(x => x.replaceWith(...x.childNodes));
+    this.el.querySelectorAll('[style]').forEach(x => { if (colorKey(x)) x.removeAttribute('style'); });
+    if (first && last && first.isConnected && last.isConnected) {
+      try { const r = document.createRange(); r.setStartBefore(first); r.setEndAfter(last); s.removeAllRanges(); s.addRange(r); } catch (e) { /* */ }
+    }
+    this.changed();
+  }
+
+  /** Porta n fuori dall'antenato a, dividendo a in due parti (prima e dopo n). */
+  liftOut(n, a) {
+    const ra = document.createRange(); ra.setStartAfter(n); ra.setEnd(a, a.childNodes.length);
+    const fa = ra.extractContents();
+    const rb = document.createRange(); rb.setStart(a, 0); rb.setEndBefore(n);
+    const fb = rb.extractContents();
+    if (fb.textContent) { const A = a.cloneNode(false); A.appendChild(fb); a.before(A); }
+    if (fa.textContent) { const A = a.cloneNode(false); A.appendChild(fa); a.after(A); }
+    a.replaceWith(...a.childNodes);
   }
 
   /** Chrome a volte crea <p><ul>…</ul></p>: porta la lista fuori dal paragrafo mantenendo il cursore. */
@@ -321,6 +419,7 @@ export class Editor {
     if (this.ro) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'k' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); this.link(); return; }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); this.applyColor('hl', this.lastHl || 'y'); return; }
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); this.flush(); toast('Salvato'); return; }
     if (e.key === 'Enter' && !e.shiftKey) {
       // Invio alla fine di una citazione: si esce dalla citazione (Maiusc+Invio va a capo dentro).
