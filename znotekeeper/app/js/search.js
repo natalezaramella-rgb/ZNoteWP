@@ -101,7 +101,7 @@ function resultsHTML() {
     <div class="page-row" data-a="proj" data-id="${p.id}"><div class="pg">
       <div class="pt">${ic('proj', 'sm')}${hl(p.d.title || 'Senza titolo', terms)}</div>
       <div class="path">${esc(tagsOf(p).map(t => '#' + t).join(' · '))}</div>
-      ${p.d.desc ? `<div class="ps">${hl(snippet(p.d.desc, terms), terms)}</div>` : ''}</div><div class="pd">${esc(fmtShort(p.updated_at))}</div></div>`).join('');
+      ${p.d.desc ? `<div class="ps">${hl(snippet(mdText(p.d.desc), terms), terms)}</div>` : ''}</div><div class="pd">${esc(fmtShort(p.updated_at))}</div></div>`).join('');
   if (meets.length) h += `<div class="rhead">Riunioni · ${meets.length}</div>` + meets.slice(0, 200).map(m => `
     <div class="page-row" data-a="meet" data-id="${m.id}"><div class="pg">
       <div class="pt">${ic('meet', 'sm')}${hl(m.d.title || 'Riunione senza oggetto', terms)}</div>

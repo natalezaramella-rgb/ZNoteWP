@@ -6,8 +6,8 @@ import { $, $$, esc, debounce, sheet, closeOverlay, confirmDialog, choose, toast
 import * as store from './store.js';
 import { S } from './store.js';
 import { app } from './ctx.js';
-import { Editor, toolbarHTML } from './editor.js';
-import { mdText, normTag } from './md.js';
+import { Editor, toolbarHTML, hydrate } from './editor.js';
+import { mdText, mdPreview, mdToHtml, normTag } from './md.js';
 import { uuid } from './crypto.js';
 import { drawFor, openRef } from './notes.js';
 import { attsHTML, attClick, bindDropZone } from './attach.js';
@@ -188,7 +188,7 @@ function rowHTML(p) {
   const sel = app.R.proj === p.id ? 'sel' : '';
   return `<button class="prow ${sel}" data-a="open" data-id="${p.id}">
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${chipFor(lf, st)}${badgeHTML(p.id)}</span>
-    ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
+    ${mdText(p.d.desc) ? `<span class="pd md">${mdPreview(p.d.desc, 2)}</span>` : ''}
     ${projTagsOf(p).length ? `<span class="pm">${projTagsOf(p).map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
   </button>`;
 }
@@ -310,7 +310,7 @@ function cardHTML(p, lf) {
   return `<div class="pcard ${sel}" data-a="open" data-id="${p.id}" tabindex="0" role="button" aria-label="${esc(title(p))}">
     <span class="handle pgrab" data-a="drag" aria-label="Trascina per cambiare ${esc(lf.name.toLowerCase())}">${ic('drag')}</span>
     <span class="pt"><span class="pdot" style="--pc:${p.d.color || 'var(--line)'}"></span><span class="nm">${esc(title(p))}</span>${badgeHTML(p.id)}</span>
-    ${p.d.desc ? `<span class="pd">${esc(p.d.desc)}</span>` : ''}
+    ${mdText(p.d.desc) ? `<span class="pd md">${mdPreview(p.d.desc, 2)}</span>` : ''}
     ${projTagsOf(p).length ? `<span class="pm">${projTagsOf(p).map(t => `<span class="chip tag"${tc(t)}>#${esc(t)}</span>`).join('')}</span>` : ''}
     <span class="pfoot">${n.length ? `<span title="Note e idee">${ic('bulb', 'sm')}${n.length}</span>` : ''}${extra.map(x => `<span title="${esc(x.name)}">${esc(fieldText(x, f[x.id]))}</span>`).join('')}</span>
   </div>`;
@@ -803,10 +803,11 @@ let focusTitle = null;  // progetto appena creato: il cursore va nel titolo
 let openNote = null;    // nota con il testo aperto
 const saveKey = (id, k, v) => { const it = store.get(id); if (it && it.d && it.d[k] !== v) store.update(id, d => { d[k] = v; }); };
 // Un salvataggio ritardato per campo: titolo e descrizione scritti di seguito non si cancellano a vicenda.
-const SAVERS = { title: debounce(saveKey, 600), desc: debounce(saveKey, 600) };
+const SAVERS = { title: debounce(saveKey, 600) };
 export function flush() {
   if (!P) return;
-  for (const [sel, k] of [['#pTitle', 'title'], ['#pDesc', 'desc']]) { const t = $(sel, P.el); if (t && P.dirty && P.dirty[k]) SAVERS[k].flush(P.id, k, t.value); }
+  const t = $('#pTitle', P.el); if (t && P.dirty && P.dirty.title) SAVERS.title.flush(P.id, 'title', t.value);
+  if (P.desc) P.desc.flush();
   if (P.editor) P.editor.flush();
 }
 
@@ -829,7 +830,7 @@ export function renderDetail(el, id) {
     <div class="scroll"><div class="form pform">
       ${off ? '<div class="ro-note">Offline: sola lettura.</div>' : ''}
       <textarea id="pTitle" class="title-in" rows="1" placeholder="Titolo del progetto" aria-label="Titolo" ${off ? 'readonly' : ''}></textarea>
-      <textarea id="pDesc" class="pdesc" rows="2" placeholder="Descrizione" aria-label="Descrizione" ${off ? 'readonly' : ''}></textarea>
+      <div class="pdescw">${off ? '' : `<div class="pdtools">${toolbarHTML(true, 'inline', ['image', 'drawing'])}</div>`}<div id="pDesc" class="pdesc" aria-label="Descrizione"></div></div>
       <div class="psec"><h4>Dettagli</h4><div class="pprops" id="pProps"></div></div>
       <div class="psec"><h4>${ic('tag', 'sm')}Tag</h4><div class="tagedit"><span id="pTagChips"></span>
         <input type="text" id="pTagIn" class="needs-net" data-tagfield data-tagopts="pTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${off ? 'readonly' : ''}><datalist id="pTagList"></datalist></div></div>
@@ -844,14 +845,26 @@ export function renderDetail(el, id) {
         <div class="pnotes" id="pNotes"></div></div>
       <div class="frow muted" style="font-size:12.5px;border:0" id="pMeta"></div>
     </div></div>`;
-  P = { id, el, dirty: {}, editor: null, sig: '' };
-  for (const [sel, k] of [['#pTitle', 'title'], ['#pDesc', 'desc']]) {
-    const t = $(sel, el);
-    t.value = p.d[k] || '';
-    autosize(t);
-    t.addEventListener('input', () => { autosize(t); P.dirty[k] = true; if (store.canWrite()) SAVERS[k](id, k, t.value); });
+  P = { id, el, dirty: {}, editor: null, desc: null, sig: '' };
+  const tIn = $('#pTitle', el);
+  tIn.value = p.d.title || '';
+  autosize(tIn);
+  tIn.addEventListener('input', () => { autosize(tIn); P.dirty.title = true; if (store.canWrite()) SAVERS.title(id, 'title', tIn.value); });
+  // Descrizione: editor visuale che salva in Markdown (come le note), così il testo scritto da Claude si vede formattato.
+  P.desc = new Editor($('#pDesc', el), {
+    md: p.d.desc || '', small: true, readonly: off, ownerId: id, placeholder: 'Descrizione',
+    onChange: md => { if (store.canWrite()) store.update(id, d => { d.desc = md.trim() ? md : ''; }); },
+    onOpenRef: openRef,
+  });
+  const dt = $('.pdtools .etools', el);
+  if (dt) {
+    P.desc.bindToolbar(dt);
+    // La barra di formattazione compare mentre scrivi nella descrizione.
+    const w = $('.pdescw', el);
+    w.addEventListener('focusin', () => w.classList.add('on'));
+    w.addEventListener('focusout', () => setTimeout(() => { if (!w.contains(document.activeElement) && !document.querySelector('.cpop')) w.classList.remove('on'); }, 150));
   }
-  $('#pTitle', el).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#pDesc', el).focus(); } });
+  tIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); P.desc.focusEnd(); } });
   const tagIn = $('#pTagIn', el);
   const addTag = () => {
     const v = tagIn.value.split(',').map(normTag).filter(Boolean);
@@ -934,7 +947,7 @@ function notesHTML(ns) {
         <button class="ib" data-a="nopen" aria-label="${open ? 'Chiudi i dettagli' : 'Dettagli'}" aria-expanded="${open}" title="Dettagli">${ic('chev', 'sm')}</button>
         <button class="ib needs-net" data-a="nmenu" aria-label="Azioni">${ic('more', 'sm')}</button>
       </div>
-      ${!open && body ? `<div class="pnsnip">${esc(body.slice(0, 220))}</div>` : ''}
+      ${!open && body ? `<div class="pnsnip editor small" data-a="nopen" title="Apri per modificare">${mdToHtml(n.d.md)}</div>` : ''}
       ${open ? `<div class="pned"><div class="pntools"></div><div class="pnmd"></div></div><div class="pnatts" data-owner="${n.id}"></div>` : ''}
     </div>`;
   }).join('');
@@ -943,9 +956,13 @@ function notesHTML(ns) {
 function updateDetail(p) {
   const el = P.el;
   const d = p.d;
-  for (const [sel, k] of [['#pTitle', 'title'], ['#pDesc', 'desc']]) {
-    const t = $(sel, el);
-    if (document.activeElement !== t && t.value !== (d[k] || '')) { t.value = d[k] || ''; autosize(t); P.dirty[k] = false; }
+  const t = $('#pTitle', el);
+  if (document.activeElement !== t && t.value !== (d.title || '')) { t.value = d.title || ''; autosize(t); P.dirty.title = false; }
+  // La descrizione cambiata altrove (altro dispositivo, Claude) si ricarica solo se non la stai scrivendo.
+  const de = P.desc;
+  if (de) {
+    if (de.ro !== ro()) de.setReadonly(ro());
+    if (!de.el.contains(document.activeElement) && (d.desc || '') !== de.md && (d.desc || '') !== de.norm) { de.flush(); if ((d.desc || '') !== de.md) de.setMd(d.desc || ''); }
   }
   const pr = $('#pProps', el);
   if (!pr.contains(document.activeElement)) pr.innerHTML = propsHTML(p);
@@ -956,13 +973,14 @@ function updateDetail(p) {
   $('#pNCount', el).textContent = ns.length || '';
   // Le note si ridisegnano solo se cambia qualcosa di visibile e non stai scrivendo in una di loro.
   const box = $('#pNotes', el);
-  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, (n.d.atts || []).length, openNote === n.id ? '1' : mdText(n.d.md || '').slice(0, 220)].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro();
+  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, (n.d.atts || []).length, openNote === n.id ? '1' : (n.d.md || '')].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro();
   const ae = document.activeElement;
   const typing = ae && box.contains(ae) && ae.closest('input,textarea,select,[contenteditable=true]');
   if (sig !== P.sig && !typing) {
     if (P.editor) { P.editor.flush(); P.editor = null; }
     P.sig = sig;
     box.innerHTML = notesHTML(ns);
+    $$('.pnsnip', box).forEach(x => hydrate(x));
     const n = openNote && store.get(openNote);
     const host = n && $(`[data-nid="${openNote}"] .pnmd`, box);
     if (host) {
@@ -1002,6 +1020,8 @@ function onDetailChange(e, id) {
 async function onDetailClick(e, id) {
   const b = e.target.closest('[data-a]');
   if (!b || b.closest('.pnmd')) return;
+  // Un link nell'anteprima di una nota si apre, non apre la nota.
+  if (b.classList.contains('pnsnip') && e.target.closest('a[href]:not([data-znk])')) return;
   const nEl = b.closest('[data-nid]');
   const nid = nEl && nEl.dataset.nid;
   switch (b.dataset.a) {

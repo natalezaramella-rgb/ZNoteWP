@@ -127,6 +127,8 @@ h2.big{font-family:var(--f-display);font-size:28px;line-height:1.1;letter-spacin
 .task.sub .t{font-weight:500;font-size:14px}
 .task.done .t{text-decoration:line-through;color:var(--muted);font-weight:500}
 .task .n{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task .n.md{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.md code,.task .t code{font-family:var(--f-mono);font-size:.9em;background:var(--surface-2);padding:0 4px;border-radius:4px}
 .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--surface-2);color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip .i{width:13px;height:13px}
@@ -905,7 +907,12 @@ button.chip.tag:hover{filter:brightness(.96)}
 /* dettaglio */
 .pform{max-width:900px}
 .app.desk .pane-pdetail:not(.pane-drawer) .pform{margin:0 auto}
-.pdesc{border:0;outline:none;background:transparent;resize:none;width:100%;font-size:15.5px;line-height:1.55;color:var(--ink);padding:0 0 10px;overflow:hidden}
+.pdescw{padding:0 0 6px}
+.pdesc.editor{min-height:30px;padding:0 0 6px;font-size:15px;line-height:1.55;color:var(--ink)}
+.pdesc.editor h1{font-size:21px;margin:10px 0 4px}.pdesc.editor h2{font-size:18px;margin:10px 0 4px}.pdesc.editor h3{font-size:15.5px;margin:8px 0 4px}
+.pdescw .pdtools{display:none}
+.pdescw.on .pdtools{display:block}
+.pdescw .etools.inline{margin:0 0 6px}
 .psec{border-top:1px solid var(--line);padding:14px 0 6px}
 .psec h4{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .psec h4 .cnt{font-weight:600;letter-spacing:0}
@@ -947,7 +954,10 @@ button.chip.tag:hover{filter:brightness(.96)}
 .app:not(.desk) .pwhen{display:none}
 .pnrow .ib{width:34px;height:34px}
 .pnote.open [data-a=nopen] .i{transform:rotate(180deg)}
-.pnsnip{padding:0 14px 10px 48px;color:var(--muted);font-size:13px;white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.pnsnip{margin:0 14px 10px 48px;padding:0;min-height:0;font-size:13.5px;line-height:1.5;color:var(--ink);max-height:9.5em;overflow:hidden;cursor:pointer;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.pnsnip.editor p,.pnsnip.editor ul,.pnsnip.editor ol{margin-bottom:4px}
+.pnsnip.editor h1,.pnsnip.editor h2,.pnsnip.editor h3{font-size:14.5px;margin:4px 0 2px}
+.pnsnip.editor img{max-height:120px;width:auto;margin:4px 0}
 .pned{padding:0 12px 12px}
 .pned .pnmd{min-height:80px}
 .pflist{display:flex;flex-direction:column;gap:8px;margin:8px 0}

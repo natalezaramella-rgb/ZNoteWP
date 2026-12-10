@@ -91,7 +91,7 @@ export function renderList(el) {
     if (String(cur).startsWith('tag:')) {
       const ts = W.tasks;
       if (ts.length) body += `<div class="rhead">Attività</div>` + ts.map(x => `<div class="page-row" data-a="open-task" data-id="${x.id}"><div class="pg"><div class="pt">${ic(x.completed ? 'check' : 'tasks', 'sm')}${esc(title(x))}</div>${x.completed ? '<div class="path">completata</div>' : ''}</div></div>`).join('');
-      if (W.projs.length) body += `<div class="rhead">Progetti</div>` + W.projs.map(x => `<div class="page-row" data-a="open-proj" data-id="${x.id}"><div class="pg"><div class="pt">${ic('proj', 'sm')}${esc(title(x))}</div>${x.d.desc ? `<div class="ps">${esc(String(x.d.desc).slice(0, 140))}</div>` : ''}</div></div>`).join('');
+      if (W.projs.length) body += `<div class="rhead">Progetti</div>` + W.projs.map(x => `<div class="page-row" data-a="open-proj" data-id="${x.id}"><div class="pg"><div class="pt">${ic('proj', 'sm')}${esc(title(x))}</div>${x.d.desc ? `<div class="ps">${esc(mdText(x.d.desc).slice(0, 140))}</div>` : ''}</div></div>`).join('');
       if (W.meets.length) body += `<div class="rhead">Riunioni</div>` + W.meets.map(x => `<div class="page-row" data-a="open-meet" data-id="${x.id}"><div class="pg"><div class="pt">${ic('meet', 'sm')}${esc((x.d && x.d.title) || 'Riunione senza oggetto')}</div><div class="path">${esc(new Date(x.d.start || x.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }))}${x.d.place ? ' · ' + esc(x.d.place) : ''}</div></div><div class="pd">${esc(fmtShort(x.d.start || x.created_at))}</div></div>`).join('');
     }
   } else if (cur === 'v:trash') {
