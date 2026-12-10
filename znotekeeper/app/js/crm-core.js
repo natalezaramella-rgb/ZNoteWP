@@ -80,7 +80,7 @@ export function keepFocus(el, fn) {
   [...el.querySelectorAll('.scroll')].forEach((s, i) => { if (sc[i]) s.scrollTop = sc[i]; });
   if (f) { const n = el.querySelector(`[data-f="${f}"]`); if (n) { n.focus(); try { if (pos) n.setSelectionRange(...pos); } catch (e) { /* */ } } }
 }
-export const tagsInput = (tags, ph = 'tag, separati da virgola') => `<input class="field-in" data-tags value="${esc((tags || []).join(', '))}" placeholder="${ph}">`;
+export const tagsInput = (tags, ph = 'tag, separati da virgola') => `<input class="field-in" data-tags data-tagfield autocomplete="off" value="${esc((tags || []).join(', '))}" placeholder="${ph}">`;
 export const parseTags = v => [...new Set(String(v || '').split(/[,\s]+/).map(t => t.replace(/^#+/, '').trim().toLowerCase()).filter(Boolean))];
 
 /** Riquadri aggiunti alla scheda di un'azienda o di un contatto da altre parti del CRM (visite, opportunità…). */

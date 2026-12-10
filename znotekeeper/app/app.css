@@ -1002,6 +1002,8 @@ body.offline .app.desk .navscr.up{top:22px}
 .tsug button small{color:var(--muted);font-size:12px}
 .tsug button.on,.tsug button:hover{background:var(--surface-2)}
 .tsug mark{background:transparent;color:inherit;font-weight:800;text-decoration:underline}
+.tsug{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+@media (pointer:coarse){.tsug button{min-height:42px;padding:8px 10px}.tsug .tsk{display:none}.tsug button .chip{font-size:15px}}
 
 /* Kanban scorrevoli su PC (2.4.4): barra orizzontale sottile visibile e trascinamento sullo sfondo */
 .app.desk .board,.app.desk .pxboard{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 60%,transparent) transparent}

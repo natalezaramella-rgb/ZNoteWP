@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.9.0
+Stable tag: 3.10.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -266,3 +266,9 @@ con «Fatto» e avanti/indietro; «Riproduci» legge il riepilogo di oggi. Le sc
 Versione 3.9.0: connettore per Claude, nuovo strumento «Leggi tutto per tag» (znk_leggi_tag). Dato un tag (es.
 #claude-agenti) restituisce in un colpo solo, in Markdown, progetti (descrizione, campi, azioni, decisioni, note e idee),
 riunioni (appunti, decisioni, azioni), attività aperte e pagine del Diario con quel tag. Mai i segreti.
+
+Versione 3.10.0: suggerimenti dei tag ovunque. Appena si scrive # in un testo (Diario, attività, progetti, riunioni,
+CRM, ricerche) compare il menu dei tag già usati; continuando a scrivere (#cli) restano quelli simili: prima quelli che
+iniziano così, poi quelli che lo contengono, poi quelli che gli somigliano. Nei campi tag di attività, progetti e CRM il
+menu compare già al tocco. Su telefono funziona anche con le tastiere che compongono le parole (Gboard), si sceglie col
+tocco e il menu resta sopra la tastiera. Esclusi Foglio segreto e I miei secrets.

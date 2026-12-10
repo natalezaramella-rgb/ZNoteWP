@@ -832,7 +832,7 @@ export function renderDetail(el, id) {
       <textarea id="pDesc" class="pdesc" rows="2" placeholder="Descrizione" aria-label="Descrizione" ${off ? 'readonly' : ''}></textarea>
       <div class="psec"><h4>Dettagli</h4><div class="pprops" id="pProps"></div></div>
       <div class="psec"><h4>${ic('tag', 'sm')}Tag</h4><div class="tagedit"><span id="pTagChips"></span>
-        <input type="text" id="pTagIn" class="needs-net" list="pTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${off ? 'readonly' : ''}><datalist id="pTagList"></datalist></div></div>
+        <input type="text" id="pTagIn" class="needs-net" data-tagfield data-tagopts="pTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${off ? 'readonly' : ''}><datalist id="pTagList"></datalist></div></div>
       <div class="psec pacts"><h4>${ic('arrow', 'sm')}Azioni <span class="cnt" id="pXCount"></span></h4>
         <div class="pxnew needs-net"><input id="pNewAct" placeholder="Nuova azione: @nome e una data, poi Invio" aria-label="Nuova azione del progetto" autocomplete="off" enterkeyhint="done" ${off ? 'readonly' : ''}></div>
         <div class="pxboard" id="pActs"></div></div>
