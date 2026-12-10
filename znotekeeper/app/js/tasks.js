@@ -841,7 +841,7 @@ export function renderDetail(el, id) {
       <div class="frow">${ic('repeat')}<select id="dRepeat" aria-label="Ripeti" class="needs-net">${Object.entries(REPEAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <label id="dEveryWrap" class="muted" style="font-size:13px">ogni <input type="number" min="1" max="99" id="dEvery" class="time" style="width:70px"></label></div>
       <div class="frow" style="align-items:flex-start">${ic('tag')}<div class="grow tagedit"><span id="dTagChips"></span>
-        <input type="text" id="dTagIn" class="needs-net" list="dTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${ro ? 'readonly' : ''}><datalist id="dTagList"></datalist></div></div>
+        <input type="text" id="dTagIn" class="needs-net" data-tagfield data-tagopts="dTagList" placeholder="Aggiungi tag" aria-label="Aggiungi tag" autocomplete="off" enterkeyhint="done" ${ro ? 'readonly' : ''}><datalist id="dTagList"></datalist></div></div>
       <div class="frow" id="dSubsRow" style="align-items:flex-start">${ic('sub')}<div class="grow"><div class="subs" id="dSubs"></div>
         <div class="subrow needs-net"><span class="mini"><span style="border-style:dashed"></span></span><input type="text" id="dNewSub" placeholder="Aggiungi sotto-attività" aria-label="Nuova sotto-attività"></div></div></div>
       <div class="frow" style="align-items:flex-start">${ic('link')}<div class="grow" id="dAtts"></div></div>
