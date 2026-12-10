@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.8.0
+Stable tag: 3.9.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -262,3 +262,7 @@ Versione 3.7.3: app Android 2.1.1 compilata (pulsante «Elenchi» in Android Aut
 Versione 3.8.0: app Android 2.2.0. Android Auto accetta con «Origini sconosciute» solo le app audio: ZNoteKeeper ora
 compare come app audio. Si sfogliano Oggi, Domani, Azioni ed Elenchi; toccando una voce la si ascolta (sintesi vocale),
 con «Fatto» e avanti/indietro; «Riproduci» legge il riepilogo di oggi. Le schermate restano per il Play Store.
+
+Versione 3.9.0: connettore per Claude, nuovo strumento «Leggi tutto per tag» (znk_leggi_tag). Dato un tag (es.
+#claude-agenti) restituisce in un colpo solo, in Markdown, progetti (descrizione, campi, azioni, decisioni, note e idee),
+riunioni (appunti, decisioni, azioni), attività aperte e pagine del Diario con quel tag. Mai i segreti.

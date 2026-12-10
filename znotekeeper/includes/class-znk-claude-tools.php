@@ -249,7 +249,7 @@ class ZNK_Claude_Tools
                     'protocolVersion' => $v,
                     'capabilities' => ['tools' => new stdClass()],
                     'serverInfo' => ['name' => 'znotekeeper', 'title' => 'ZNoteKeeper', 'version' => ZNK_VERSION],
-                    'instructions' => 'ZNoteKeeper è lo spazio personale cifrato dell\'utente: Attività (elenchi stile Google Tasks), Progetti (con stato, note e azioni), Riunioni (appunti, decisioni, azioni) e Diario (pagine in Markdown organizzate in sezioni). Usa znk_panoramica per orientarti e znk_cerca per trovare qualcosa per parola. Le date sono AAAA-MM-GG, le ore HH:MM, nel fuso del sito. «Io» indica l\'utente tra partecipanti e responsabili. Gli strumenti disponibili dipendono dai permessi scelti dall\'utente; i segreti non sono mai accessibili. Non ci sono strumenti per eliminare.',
+                    'instructions' => 'ZNoteKeeper è lo spazio personale cifrato dell\'utente: Attività (elenchi stile Google Tasks), Progetti (con stato, note e azioni), Riunioni (appunti, decisioni, azioni) e Diario (pagine in Markdown organizzate in sezioni). Usa znk_panoramica per orientarti e znk_cerca per trovare qualcosa per parola. Se l\'utente ti chiede di leggere tutto ciò che ha un tag (es. #claude-agenti), usa znk_leggi_tag: restituisce in un colpo solo progetti, riunioni, attività e pagine del Diario con quel tag. Le date sono AAAA-MM-GG, le ore HH:MM, nel fuso del sito. «Io» indica l\'utente tra partecipanti e responsabili. Gli strumenti disponibili dipendono dai permessi scelti dall\'utente; i segreti non sono mai accessibili. Non ci sono strumenti per eliminare.',
                 ]);
             case 'ping':
                 return $ok(new stdClass());
@@ -283,7 +283,8 @@ class ZNK_Claude_Tools
             }
             $res = call_user_func([__CLASS__, 't_' . $name], $a, $data);
             ZNK_Claude::log($ctx, $name, $def['rw'], true);
-            return ['content' => [['type' => 'text', 'text' => wp_json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)]], 'isError' => false];
+            $txt = is_string($res) ? $res : wp_json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+            return ['content' => [['type' => 'text', 'text' => $txt]], 'isError' => false];
         } catch (ZNK_Claude_Err $e) {
             ZNK_Claude::log($ctx, $name, $def['rw'], false);
             return ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
@@ -317,6 +318,10 @@ class ZNK_Claude_Tools
                 'desc' => 'Cerca una o più parole (tutte devono comparire; #tag per i tag) in attività, progetti, riunioni e pagine del Diario accessibili. Restituisce tipo, id, titolo e un estratto.',
                 'props' => ['testo' => $s('Parole da cercare.'), 'sezioni' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['attivita', 'progetti', 'riunioni', 'diario']], 'description' => 'Limita la ricerca ad alcune sezioni.']],
                 'req' => ['testo']],
+            'znk_leggi_tag' => ['title' => 'Leggi tutto per tag', 'sec' => '', 'rw' => 'r',
+                'desc' => 'Contesto completo, in Markdown, di tutto ciò che ha uno o più tag: progetti (descrizione, campi, azioni, decisioni, note e idee), riunioni (appunti, decisioni, azioni), attività e pagine del Diario. Usalo quando l\'utente chiede di leggere o ricordare ciò che ha marcato con un tag, ad esempio all\'inizio di un progetto in Claude. I segreti non sono mai inclusi.',
+                'props' => ['tag' => $s('Uno o più tag, con o senza #, separati da spazi o virgole (basta uno dei tag).'), 'attivita_completate' => ['type' => 'boolean', 'description' => 'Includi anche le attività completate (predefinito: no).'], 'sezioni' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['progetti', 'riunioni', 'attivita', 'diario']], 'description' => 'Limita ad alcune sezioni; vuoto = tutte quelle accessibili.']],
+                'req' => ['tag']],
 
             'attivita_elenca' => ['title' => 'Elenca attività', 'sec' => 'tasks', 'rw' => 'r',
                 'desc' => 'Elenca le attività (stile Google Tasks) con elenco, scadenza, stella, tag, note e sotto-attività.',
@@ -1792,5 +1797,322 @@ class ZNK_Claude_Tools
             }
         }
         return ['totale' => count($out), 'risultati' => array_slice($out, 0, 60)];
+    }
+
+    // ===================== Leggi per tag =====================
+
+    /** Tag di una riunione, come meetTagsOf() nell'app: oggetto, appunti, decisioni e azioni. */
+    private static function meet_tags($d)
+    {
+        $txt = [isset($d['title']) ? $d['title'] : '', isset($d['md']) ? $d['md'] : ''];
+        foreach (['dec', 'act'] as $k) {
+            foreach ((isset($d[$k]) && is_array($d[$k]) ? $d[$k] : []) as $x) {
+                $txt[] = isset($x['t']) ? (string) $x['t'] : '';
+            }
+        }
+        return self::tags_in(implode("\n", $txt));
+    }
+
+    private static function tag_hit(array $have, array $want)
+    {
+        foreach ($have as $t) {
+            if (in_array(mb_strtolower((string) $t), $want, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Testo su più righe dentro un elenco puntato: rientra le righe successive. */
+    private static function indent($s, $pad = '  ')
+    {
+        return str_replace("\n", "\n" . $pad, trim((string) $s));
+    }
+
+    private static function people($v)
+    {
+        return implode(', ', array_map('strval', (array) $v));
+    }
+
+    private static function act_line(array $x, $with_meeting = true)
+    {
+        $l = '- [' . $x['stato'] . '] ' . self::indent($x['testo']);
+        $meta = [];
+        if (!empty($x['responsabili'])) {
+            $meta[] = 'resp.: ' . self::people($x['responsabili']);
+        }
+        if (!empty($x['scadenza'])) {
+            $meta[] = 'scadenza ' . $x['scadenza'];
+        }
+        if ($with_meeting && !empty($x['riunione'])) {
+            $meta[] = 'dalla riunione «' . $x['riunione']['oggetto'] . '» del ' . $x['riunione']['quando'];
+        }
+        if ($meta) {
+            $l .= ' — ' . implode(' · ', $meta);
+        }
+        if (!empty($x['dettagli'])) {
+            $l .= "\n  " . self::indent($x['dettagli'], '  ');
+        }
+        return $l;
+    }
+
+    private static function dec_line(array $x)
+    {
+        $l = '- ' . self::indent(isset($x['testo']) ? $x['testo'] : '');
+        if (!empty($x['responsabili'])) {
+            $l .= ' — resp.: ' . self::people($x['responsabili']);
+        }
+        if (!empty($x['riunione'])) {
+            $l .= ' (' . $x['riunione'] . ')';
+        }
+        if (!empty($x['dettagli'])) {
+            $l .= "\n  " . self::indent($x['dettagli'], '  ');
+        }
+        return $l;
+    }
+
+    private static function md_project(array $o)
+    {
+        $out = ['### ' . $o['titolo'], ''];
+        $meta = [];
+        foreach ($o['campi'] as $k => $v) {
+            if ($v !== '' && $v !== null && $v !== []) {
+                $meta[] = '**' . $k . ':** ' . (is_array($v) ? implode(', ', $v) : $v);
+            }
+        }
+        if (!empty($o['tag'])) {
+            $meta[] = '**Tag:** #' . implode(' #', $o['tag']);
+        }
+        $meta[] = '**Modificato:** ' . $o['modificato'] . ' · id `' . $o['id'] . '`';
+        $out[] = implode("  \n", $meta);
+        if (trim($o['descrizione']) !== '') {
+            $out[] = '';
+            $out[] = '#### Descrizione';
+            $out[] = trim($o['descrizione']);
+        }
+        if (!empty($o['azioni'])) {
+            $out[] = '';
+            $out[] = '#### Azioni';
+            foreach ($o['azioni'] as $x) {
+                $out[] = self::act_line($x);
+            }
+        }
+        if (!empty($o['decisioni'])) {
+            $out[] = '';
+            $out[] = '#### Decisioni dalle riunioni';
+            foreach ($o['decisioni'] as $x) {
+                $out[] = self::dec_line($x);
+            }
+        }
+        if (!empty($o['note'])) {
+            $out[] = '';
+            $out[] = '#### Note, idee e cose da fare';
+            foreach ($o['note'] as $n) {
+                $h = '- **' . ($n['titolo'] !== '' ? $n['titolo'] : 'Senza titolo') . '** (' . $n['tipo'] . (isset($n['fatto']) ? ($n['fatto'] ? ', fatto' : ', da fare') : '') . ')';
+                if (!empty($n['testo'])) {
+                    $h .= "\n  " . self::indent($n['testo'], '  ');
+                }
+                $out[] = $h;
+            }
+        }
+        if (!empty($o['riunioni'])) {
+            $out[] = '';
+            $out[] = '#### Riunioni collegate';
+            foreach ($o['riunioni'] as $m) {
+                $out[] = '- ' . $m['quando'] . ' — ' . $m['oggetto'] . ' (id `' . $m['id'] . '`)';
+            }
+        }
+        return implode("\n", $out);
+    }
+
+    private static function md_meeting(array $o)
+    {
+        $out = ['### ' . $o['oggetto'] . ' — ' . $o['quando'], ''];
+        $meta = [];
+        if (!empty($o['fine'])) {
+            $meta[] = '**Fine:** ' . $o['fine'];
+        }
+        if (!empty($o['luogo'])) {
+            $meta[] = '**Luogo:** ' . $o['luogo'];
+        }
+        if (!empty($o['partecipanti'])) {
+            $meta[] = '**Partecipanti:** ' . self::people($o['partecipanti']);
+        }
+        if (!empty($o['assenti'])) {
+            $meta[] = '**Assenti:** ' . self::people($o['assenti']);
+        }
+        if (!empty($o['progetto'])) {
+            $meta[] = '**Progetto:** ' . (isset($o['progetto']['titolo']) ? $o['progetto']['titolo'] : $o['progetto']['id']);
+        }
+        $meta[] = '**Modificata:** ' . $o['modificata'] . ' · id `' . $o['id'] . '`';
+        $out[] = implode("  \n", $meta);
+        if (trim($o['appunti']) !== '') {
+            $out[] = '';
+            $out[] = '#### Appunti';
+            $out[] = trim($o['appunti']);
+        }
+        if (!empty($o['decisioni'])) {
+            $out[] = '';
+            $out[] = '#### Decisioni';
+            foreach ($o['decisioni'] as $x) {
+                $out[] = self::dec_line($x);
+            }
+        }
+        if (!empty($o['azioni'])) {
+            $out[] = '';
+            $out[] = '#### Azioni';
+            foreach ($o['azioni'] as $x) {
+                $out[] = self::act_line($x, false);
+            }
+        }
+        return implode("\n", $out);
+    }
+
+    public static function t_znk_leggi_tag($a, ZNK_Claude_Data $data)
+    {
+        $want = [];
+        foreach (preg_split('/[\s,;]+/', self::str($a, 'tag', 400)) as $t) {
+            $t = mb_strtolower(ltrim(trim($t), '#'));
+            if ($t !== '') {
+                $want[] = $t;
+            }
+        }
+        $want = array_values(array_unique($want));
+        if (!$want) {
+            throw new ZNK_Claude_Err('Indica almeno un tag, ad esempio «claude-agenti».');
+        }
+        $only = self::strs($a, 'sezioni');
+        $map = ['progetti' => 'projects', 'riunioni' => 'meetings', 'attivita' => 'tasks', 'diario' => 'notes'];
+        $secs = [];
+        $denied = [];
+        foreach ($map as $l => $k) {
+            if ($only && !in_array($l, $only, true)) {
+                continue;
+            }
+            if ($data->can($k)) {
+                $secs[$k] = true;
+            } else {
+                $denied[] = $l === 'attivita' ? 'attività' : $l;
+            }
+        }
+        if (!$secs) {
+            throw new ZNK_Claude_Err('Nessuna sezione leggibile: l\'utente può concedere la lettura in ZNoteKeeper › Impostazioni › Claude › Permessi.');
+        }
+        $done_too = !empty($a['attivita_completate']);
+        $seen = []; // tutti i tag in uso, per suggerire quelli simili se non c'è nulla
+        $blocks = ['progetti' => [], 'riunioni' => [], 'attivita' => [], 'diario' => []];
+        $count = ['progetti' => 0, 'riunioni' => 0, 'attivita' => 0, 'diario' => 0];
+
+        if (isset($secs['projects'])) {
+            foreach ($data->kind('projects', 'project') as $p) {
+                $tg = self::proj_tags($p, $data);
+                $seen = array_merge($seen, $tg);
+                if (self::tag_hit($tg, $want)) {
+                    $blocks['progetti'][] = self::md_project(self::t_progetto_leggi(['progetto' => $p['id']], $data));
+                    $count['progetti']++;
+                }
+            }
+        }
+        if (isset($secs['meetings'])) {
+            foreach (self::sorted_meetings($data) as $m) {
+                $tg = self::meet_tags($m['d']);
+                $seen = array_merge($seen, $tg);
+                if (self::tag_hit($tg, $want)) {
+                    $blocks['riunioni'][] = self::md_meeting(self::t_riunione_leggi(['id' => $m['id']], $data));
+                    $count['riunioni']++;
+                }
+            }
+        }
+        if (isset($secs['tasks'])) {
+            $all = $data->all('tasks');
+            $by = [];
+            foreach ($all as $t) {
+                if ($t['kind'] !== 'task') {
+                    continue;
+                }
+                $tg = self::task_tags($t['d']);
+                $seen = array_merge($seen, $tg);
+                if (!self::tag_hit($tg, $want) || ($t['completed'] && !$done_too)) {
+                    continue;
+                }
+                $o = self::task_out($t, $all);
+                $l = '- [' . ($o['completata'] ? 'x' : ' ') . '] ' . ($o['titolo']);
+                $meta = [];
+                if (!empty($o['scadenza'])) {
+                    $meta[] = 'scadenza ' . $o['scadenza'] . (!empty($o['ora']) ? ' ' . $o['ora'] : '');
+                }
+                if (!empty($o['stella'])) {
+                    $meta[] = '★ importante';
+                }
+                if (!empty($o['ripete'])) {
+                    $meta[] = 'si ripete';
+                }
+                if (!empty($o['sotto_attivita_di']) && isset($all[$o['sotto_attivita_di']])) {
+                    $meta[] = 'sotto-attività di «' . self::title($all[$o['sotto_attivita_di']]) . '»';
+                }
+                $meta[] = 'id `' . $o['id'] . '`';
+                $l .= ' — ' . implode(' · ', $meta);
+                if (!empty($o['note'])) {
+                    $l .= "\n  " . self::indent($o['note'], '  ');
+                }
+                $by[$o['elenco'] ?: 'Senza elenco'][] = $l;
+                $count['attivita']++;
+            }
+            foreach ($by as $list => $lines) {
+                $blocks['attivita'][] = '### Elenco «' . $list . "»\n\n" . implode("\n", $lines);
+            }
+        }
+        if (isset($secs['notes'])) {
+            $all = $data->all('notes');
+            foreach ($all as $p) {
+                if ($p['kind'] !== 'page') {
+                    continue;
+                }
+                $tg = self::tags_in(isset($p['d']['md']) ? $p['d']['md'] : '');
+                $seen = array_merge($seen, $tg);
+                if (self::tag_hit($tg, $want)) {
+                    $path = self::path($p, $all);
+                    $blocks['diario'][] = '### ' . self::title($p) . "\n\n" . ($path !== '' ? '**Dove:** ' . $path . "  \n" : '') . '**Modificata:** ' . self::upd($p) . ' · id `' . $p['id'] . "`\n\n" . trim(self::clip(isset($p['d']['md']) ? $p['d']['md'] : '', 30000));
+                    $count['diario']++;
+                }
+            }
+        }
+
+        $label = '#' . implode(' #', $want);
+        $total = array_sum($count);
+        $head = ['# ZNoteKeeper — tutto ciò che ha ' . $label, ''];
+        $head[] = 'Estratto il ' . wp_date('Y-m-d H:i') . ' (fuso del sito). Trovati: ' . $count['progetti'] . ' progetti, ' . $count['riunioni'] . ' riunioni, ' . $count['attivita'] . ' attività' . ($done_too ? '' : ' aperte') . ', ' . $count['diario'] . ' pagine del Diario.';
+        if ($denied) {
+            $head[] = 'Sezioni non leggibili con i permessi attuali: ' . implode(', ', $denied) . '.';
+        }
+        $head[] = 'Per modificare un elemento usa gli altri strumenti con l\'id indicato. I segreti non sono mai inclusi.';
+        if ($total === 0) {
+            $seen = array_values(array_unique(array_map('mb_strtolower', $seen)));
+            $near = array_values(array_filter($seen, function ($t) use ($want) {
+                foreach ($want as $w) {
+                    if (strpos($t, $w) !== false || strpos($w, $t) !== false || levenshtein($t, $w) <= 2) {
+                        return true;
+                    }
+                }
+                return false;
+            }));
+            sort($near);
+            $head[] = '';
+            $head[] = 'Nessun elemento con ' . $label . '.' . ($near ? ' Tag simili in uso: #' . implode(' #', array_slice($near, 0, 20)) . '.' : '');
+            return implode("\n", $head);
+        }
+        $titles = ['progetti' => 'Progetti', 'riunioni' => 'Riunioni (più recenti prima)', 'attivita' => 'Attività', 'diario' => 'Pagine del Diario'];
+        $out = implode("\n", $head);
+        foreach ($blocks as $k => $bl) {
+            if (!$bl) {
+                continue;
+            }
+            $out .= "\n\n---\n\n## " . $titles[$k] . "\n\n" . implode("\n\n", $bl);
+        }
+        $max = 300000;
+        if (mb_strlen($out) > $max) {
+            $out = mb_substr($out, 0, $max) . "\n\n[… contenuto troppo lungo: tagliato. Restringi con «sezioni» o usa un tag più specifico.]";
+        }
+        return $out;
     }
 }
