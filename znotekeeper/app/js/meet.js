@@ -9,7 +9,7 @@ import { S } from './store.js';
 import { app } from './ctx.js';
 import { api } from './api.js';
 import { Editor, toolbarHTML } from './editor.js';
-import { mdText, mdToHtml, tagsIn } from './md.js';
+import { mdText, mdToHtml, tagsIn, MAIL_HL, MAIL_TC } from './md.js';
 import { meetTagsOf } from './tags.js';
 import { tc } from './tagcolor.js';
 import { drawFor, openRef } from './notes.js';
@@ -1028,6 +1028,9 @@ function notesMailHTML(md) {
     CODE: 'font-family:Consolas,Menlo,monospace;font-size:13px;background:#F4F4F5;padding:0 3px;border-radius:3px', TABLE: 'border-collapse:collapse;margin:0 0 8px;font-size:13.5px',
     TH: 'border:1px solid #E2E2E4;padding:4px 8px;text-align:left;background:#F7F7F8', TD: 'border:1px solid #E2E2E4;padding:4px 8px;vertical-align:top', HR: 'border:0;border-top:1px solid #E2E2E4;margin:12px 0',
   };
+  // Evidenziatore e colori del testo: nell'email diventano stili in linea (colori per sfondo bianco).
+  root.querySelectorAll('mark').forEach(x => x.setAttribute('style', `background:${MAIL_HL[(x.className.match(/hl-([a-z])/) || [])[1]] || MAIL_HL.y};color:inherit;padding:0 2px`));
+  root.querySelectorAll('span').forEach(x => { const c = MAIL_TC[(x.className.match(/tc-([a-z])/) || [])[1]]; if (c) x.setAttribute('style', `color:${c}`); });
   root.querySelectorAll('*').forEach(x => { x.removeAttribute('class'); x.removeAttribute('data-znk'); if (S2[x.tagName]) x.setAttribute('style', S2[x.tagName]); });
   root.querySelectorAll('li > p').forEach(x => x.setAttribute('style', 'margin:0'));
   const box = document.createElement('div'); box.appendChild(root);
