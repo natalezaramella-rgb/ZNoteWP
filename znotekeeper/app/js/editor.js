@@ -77,10 +77,11 @@ export class Editor {
     this.setMd(o.md || '');
     this.setReadonly(!!o.readonly);
     this.changed = debounce(() => this.emit(), 700);
-    el.addEventListener('input', () => {
+    el.addEventListener('input', ev => {
       // Il testo scritto direttamente nell'editor vuoto va in un paragrafo (serve alle scorciatoie "# ", "- ").
       const f = this.el.firstChild;
       if (f && f.nodeType === 3 && f.textContent.trim()) { try { document.execCommand('formatBlock', false, 'P'); } catch (e) { /* */ } }
+      if (ev.inputType === 'insertText' && /[*_`~]/.test(ev.data || '')) this.inlineMd();
       this.changed();
     });
     el.addEventListener('keydown', e => this.onKey(e));
@@ -500,6 +501,38 @@ export class Editor {
     if (a && !a.dataset.znk && (this.ro || e.ctrlKey || e.metaKey)) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
   }
 
+  /** Markdown in linea scritto a mano: **grassetto**, *corsivo*, `codice`, ~~barrato~~ diventano formattazione appena chiusi. */
+  inlineMd() {
+    const s = getSelection();
+    if (!s.rangeCount || !s.isCollapsed) return;
+    const node = s.anchorNode, off = s.anchorOffset;
+    if (!node || node.nodeType !== 3 || node.parentElement.closest('code,pre,a')) return;
+    const before = node.textContent.slice(0, off);
+    const rules = [
+      [/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'strong'], [/__([^_\s](?:[^_]*[^_\s])?)__$/, 'strong'],
+      [/~~([^~\s](?:[^~]*[^~\s])?)~~$/, 's'], [/`([^`]+)`$/, 'code'],
+      [/(?:^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/, 'em'], [/(?:^|[^_\w])_([^_\s](?:[^_]*[^_\s])?)_$/, 'em'],
+    ];
+    for (const [re, tag] of rules) {
+      const m = re.exec(before);
+      if (!m || node.parentElement.closest(tag)) continue;
+      const len = m[0].length - (/^[*_~`]/.test(m[0]) ? 0 : 1);
+      const start = off - len;
+      const r = document.createRange();
+      r.setStart(node, start); r.setEnd(node, off);
+      r.deleteContents();
+      const x = document.createElement(tag);
+      x.textContent = m[1];
+      r.insertNode(x);
+      // Il cursore va dopo, fuori dalla formattazione: un carattere invisibile (tolto al salvataggio) lo tiene lì.
+      const after = document.createTextNode('\u200b');
+      x.after(after);
+      const rr = document.createRange(); rr.setStart(after, 1); rr.collapse(true);
+      s.removeAllRanges(); s.addRange(rr);
+      return;
+    }
+  }
+
   onPaste(e) {
     if (this.ro) { e.preventDefault(); return; }
     const cd = e.clipboardData;
@@ -516,7 +549,7 @@ export class Editor {
       return;
     }
     const text = cd.getData('text/plain');
-    if (text && /(^|\n)(#{1,3} |- \[[ x]\] |[-*] |\d+\. |> )/.test(text)) {
+    if (text && /(^|\n)(#{1,6} |\s*- \[[ xX]\] |\s*[-*+] |\s*\d+\. |> |```|\|.*\|\s*(\n|$))|\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\[[^\]\n]+\]\(https?:[^)\s]+\)/.test(text)) {
       e.preventDefault();
       document.execCommand('insertHTML', false, mdToHtml(text));
       this.changed();

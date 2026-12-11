@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { S } from './store.js';
 import { app } from './ctx.js';
 import { Editor, toolbarHTML } from './editor.js';
-import { mdText, taskTagsOf, normTag } from './md.js';
+import { mdText, mdInline, mdPreview, taskTagsOf, normTag } from './md.js';
 import { pickDate } from './datepicker.js';
 import { drawFor, mailCard, openRef } from './notes.js';
 import { drawingToBlobURL } from './draw.js';
@@ -104,7 +104,7 @@ function taskRow(t, opts = {}) {
   return `<div class="task ${sub ? 'sub' : ''} ${t.completed ? 'done' : ''} ${sel ? 'sel' : ''} ${opts.drag ? 'can-drag' : ''}" data-id="${t.id}">
     ${opts.drag ? `<span class="handle" data-a="drag" aria-label="Trascina per spostare">${ic('drag')}</span>` : '<span></span>'}
     <button class="check needs-net" data-a="check" aria-label="${t.completed ? 'Segna da fare' : 'Completa'}"><span>${ic('check')}</span></button>
-    <div class="body" data-a="open"><div class="t">${esc(title(t))}</div>${d.notes ? `<div class="n">${esc(mdText(d.notes).slice(0, 120))}</div>` : ''}${chips ? `<div class="chips">${chips}</div>` : ''}</div>
+    <div class="body" data-a="open"><div class="t">${d.title ? mdInline(d.title) : esc(title(t))}</div>${d.notes && mdText(d.notes) ? `<div class="n md">${mdPreview(d.notes, 2)}</div>` : ''}${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     <button class="star needs-net ${d.star ? 'on' : ''}" data-a="star" aria-label="Speciale">${ic('star')}</button>
   </div>`;
 }

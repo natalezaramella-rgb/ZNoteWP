@@ -3,7 +3,8 @@
 
 const URI_OK = /^(?:(?:https?|mailto|tel|znk):|#|\/|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
 
-marked.use({ gfm: true, breaks: false });
+// breaks: un a capo singolo resta un a capo (testi scritti da Claude o incollati riga per riga).
+marked.use({ gfm: true, breaks: true });
 
 const purifyCfg = {
   ALLOWED_URI_REGEXP: URI_OK,
@@ -132,7 +133,7 @@ td.addRule('cellBr', { filter: node => node.nodeName === 'BR' && !!node.parentNo
 td.remove(['style', 'script', 'meta', 'title']);
 
 export function htmlToMd(el) {
-  const html = typeof el === 'string' ? el : el.innerHTML;
+  const html = (typeof el === 'string' ? el : el.innerHTML).replace(/\u200b/g, '');
   return td.turndown(html).replace(/\n{3,}/g, '\n\n').replace(/^(?:\s*&nbsp;\s*\n)+/, '').replace(/(?:\n\s*&nbsp;\s*)+$/, '').trim() + '\n';
 }
 
@@ -142,6 +143,31 @@ export function emailHtmlToMd(html, cidMap = {}) {
   let md = td.turndown(clean);
   for (const [cid, ref] of Object.entries(cidMap)) md = md.replaceAll(`cid:${cid}`, `znk:${ref}`);
   return md.replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+// Solo formattazione in linea: niente link né blocchi, va bene anche dentro un pulsante o una riga cliccabile.
+const INLINE_CFG = { ALLOWED_TAGS: ['strong', 'b', 'em', 'i', 'code', 'del', 's', 'mark', 'span', 'br'], ALLOWED_ATTR: ['class'] };
+function inlineHtml(text) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = DOMPurify.sanitize(marked.parseInline(String(text || '')), INLINE_CFG);
+  tpl.content.querySelectorAll('mark, span').forEach(x => { const k = colorKey(x); if (k) x.className = k; else if (x.nodeName === 'SPAN') x.replaceWith(...x.childNodes); else x.className = 'hl-y'; });
+  tpl.content.querySelectorAll('[class]:not(mark):not(span)').forEach(x => x.removeAttribute('class'));
+  const d = document.createElement('div'); d.appendChild(tpl.content); return d.innerHTML;
+}
+/** Una riga (titolo) con grassetto, corsivo, codice, barrato e colori del Markdown; il resto come testo. */
+export function mdInline(text) { return inlineHtml(String(text || '').replace(/\n+/g, ' ')); }
+/** Anteprima breve di un testo Markdown: le prime righe, con la formattazione in linea, senza immagini. */
+export function mdPreview(md, lines = 3) {
+  const out = [];
+  for (let l of String(md || '').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+    l = l.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/&nbsp;/g, ' ');
+    if (!l.trim() || /^\s*(```|-{3,}|\|?\s*:?-{2,})/.test(l)) continue;
+    const box = /^\s*[-*+]\s+\[([ xX])\]\s+/.exec(l);
+    l = l.replace(/^\s{0,3}(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+\.)\s+/, '').replace(/^\||\|$/g, '').replace(/\|/g, ' · ');
+    out.push((box ? (box[1] === ' ' ? '☐ ' : '☑ ') : '') + inlineHtml(l.trim()));
+    if (out.length >= lines) break;
+  }
+  return out.join('<br>');
 }
 
 /** Testo semplice per anteprime e ricerca. */
