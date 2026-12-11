@@ -7,13 +7,14 @@ import * as store from './store.js';
 import { S } from './store.js';
 import { app } from './ctx.js';
 import { Editor, toolbarHTML, hydrate } from './editor.js';
-import { mdText, mdPreview, mdToHtml, normTag } from './md.js';
+import { mdText, mdPreview, mdToHtml, mdInline, normTag } from './md.js';
 import { uuid } from './crypto.js';
 import { drawFor, openRef } from './notes.js';
 import { attsHTML, attClick, bindDropZone } from './attach.js';
 import { tc, pickTagColor, manageTagColors, PALETTE, colorCss } from './tagcolor.js';
 import { allTagCounts, projTagsOf } from './tags.js';
 import { AST, actState, setActState, projMeetings, meetLabel, rubrica, colorOf, ini, parseActionText, ME } from './meet.js';
+import { toggle as toggleTask } from './tasks.js';
 
 // ---------- dati ----------
 const TYPES = { testo: 'Testo', numero: 'Numero', data: 'Data', link: 'Link', scelta: 'Scelta', gruppo: 'Gruppo (solo titolo)' };
@@ -202,6 +203,7 @@ function rowHTML(p) {
 }
 
 export function renderSide(el) {
+  if (!migrated && store.canWrite()) { migrated = true; (async () => { for (const p of projects()) await migrateTodos(p.id); })(); }
   const phoneBoard = !app.desk && view === 'board';
   if (!el._shell) {
     el._shell = true;
@@ -809,7 +811,50 @@ export function manageStates(fid, back) {
 let P = null;           // dettaglio aperto
 let focusTitle = null;  // progetto appena creato: il cursore va nel titolo
 let openNote = null;    // nota con il testo aperto
-let noteTab = 'mine';   // 'mine' (note dell'utente) o 'claude' (area di Claude)
+// Linguetta delle note aperta: 'idea', 'nota', 'todo' (note dell'utente) o 'claude' (area di Claude). Ricordata per dispositivo.
+const TABS = ['nota', 'todo', 'claude'];
+let noteTab = (() => { try { const t = localStorage.getItem('znk-pntab'); return TABS.includes(t) ? t : 'nota'; } catch (e) { return 'nota'; } })();
+function setNoteTab(t) { noteTab = t; try { localStorage.setItem('znk-pntab', t); } catch (e) { /* */ } }
+const TAB_LAB = { nota: 'Note', todo: 'Attività' };
+const TAB_PH = { nota: 'Titolo della nuova nota', todo: 'Nuova attività del progetto', claude: 'Titolo della nuova voce per Claude' };
+const tabOf = n => (CL_KINDS[n.d.k] ? 'claude' : (n.d.k === 'todo' ? 'todo' : 'nota'));
+
+// ---------- attività collegate (3.13.1): la linguetta «Attività» mostra le attività vere con d.proj = id del progetto ----------
+export const projTasks = pid => store.all('task').filter(t => t.d && t.d.proj === pid).sort(store.bySort);
+/** Elenco delle Attività dove nascono le attività create da un progetto. */
+function projList() {
+  const ls = store.all('list');
+  const l = ls.find(x => x.d && x.d.projList) || ls.find(x => norm(x.d && x.d.title) === 'progetti');
+  return l ? l.id : store.create('list', null, { title: 'Progetti', projList: true });
+}
+function newProjTask(pid, t, md, done = false) {
+  return store.create('task', projList(), { title: t, notes: md || '', star: false, due: null, repeat: { every: 'none' }, tags: [], proj: pid }, { first: true, plain: done ? { completed: true } : undefined });
+}
+let migrated = false; // una volta per sessione: idee → note e «Da fare» → attività in tutti i progetti
+/** Le vecchie note «Da fare» del progetto diventano attività collegate (una volta sola, poi la nota va nel cestino). */
+async function migrateTodos(pid) {
+  if (!store.canWrite()) return;
+  for (const n of notesOf(pid)) if (n.d.k === 'idea') store.update(n.id, d => { d.k = 'nota'; });
+  const old = notesOf(pid).filter(n => n.d.k === 'todo');
+  for (const n of old) { newProjTask(pid, n.d.t || 'Senza titolo', n.d.md || '', !!n.d.done); await store.trash(n.id); }
+  if (old.length) toast(old.length === 1 ? '1 «Da fare» del progetto è ora un\'attività collegata' : `${old.length} «Da fare» del progetto sono ora attività collegate`);
+}
+function ptaskHTML(t) {
+  const l = store.get(t.parent_id);
+  const lab = l && l.kind === 'list' ? (l.d.title || '') : '';
+  const due = t.d.due && t.d.due.date ? `<span class="chip">${ic('cal', 'sm')}${esc(fmtDay(t.d.due.date))}</span>` : '';
+  return `<div class="ptask ${t.completed ? 'done' : ''}" data-tid="${t.id}">
+      <button class="check needs-net" data-a="tcheck" aria-label="${t.completed ? 'Segna da fare' : 'Completa'}"><span>${ic('check')}</span></button>
+      <div class="body" data-a="topen" title="Apri in Attività"><div class="t">${t.d.title ? mdInline(t.d.title) : 'Senza titolo'}</div>${t.d.notes && mdText(t.d.notes) ? `<div class="n md">${mdPreview(t.d.notes, 2)}</div>` : ''}
+        <div class="chips">${due}${lab ? `<span class="chip">${ic('list', 'sm')}${esc(lab)}</span>` : ''}</div></div>
+      ${t.d.star ? `<span class="pstar">${ic('star', 'sm')}</span>` : ''}
+    </div>`;
+}
+function ptasksHTML(pid) {
+  const ts = projTasks(pid);
+  if (!ts.length) return '<p class="muted pnempty">Nessuna attività collegata. Scrivila qui sopra: la trovi anche in Attività, nell\'elenco «Progetti», con lo stesso stato. Dal dettaglio di un\'attività puoi collegarla a un progetto.</p>';
+  return [...ts.filter(t => !t.completed), ...ts.filter(t => t.completed)].map(ptaskHTML).join('');
+}
 const saveKey = (id, k, v) => { const it = store.get(id); if (it && it.d && it.d[k] !== v) store.update(id, d => { d[k] = v; }); };
 // Un salvataggio ritardato per campo: titolo e descrizione scritti di seguito non si cancellano a vicenda.
 const SAVERS = { title: debounce(saveKey, 600) };
@@ -849,15 +894,17 @@ export function renderDetail(el, id) {
       <div class="psec" id="pDecSec" hidden><h4>${ic('flag', 'sm')}Decisioni dalle riunioni <span class="cnt" id="pDCount"></span></h4><div class="pdecs" id="pDecs"></div></div>
       <div class="psec"><h4>${ic('link', 'sm')}Allegati <span class="cnt" id="pACount"></span></h4><div id="pAtts"></div></div>
       <div class="psec"><div class="pntabs" role="tablist">
-          <button role="tab" data-a="ntab" data-tab="mine">Le mie note <span class="cnt" id="pNCount"></span></button>
-          <button role="tab" data-a="ntab" data-tab="claude" title="Istruzioni, contesto, decisioni e diario che Claude legge e scrive tramite il connettore">${ic('md', 'sm')}Claude <span class="cnt" id="pCCount"></span></button></div>
-        <div class="pnew needs-net"><input id="pNewNote" autocomplete="off" enterkeyhint="done">
-          <select id="pNewKind" aria-label="Tipo"></select></div>
+          ${Object.entries(TAB_LAB).map(([k, l]) => `<button role="tab" data-a="ntab" data-tab="${k}">${ic(k === 'todo' ? 'tasks' : KINDS[k][0], 'sm')}${l} <span class="cnt" data-tcnt="${k}"></span></button>`).join('')}
+          <button role="tab" data-a="ntab" data-tab="claude" title="Istruzioni, contesto, decisioni e diario che Claude legge e scrive tramite il connettore">${ic('md', 'sm')}Claude <span class="cnt" data-tcnt="claude"></span></button></div>
+        ${off ? '' : `<div class="pnew pnewx needs-net">
+          <div class="pnewh"><input id="pNewNote" autocomplete="off" enterkeyhint="next" aria-label="Titolo"><select id="pNewKind" aria-label="Tipo di voce per Claude" hidden>${Object.entries(CL_KINDS).map(([k, [, l]]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+          <div class="pnewb"><div class="pdtools">${toolbarHTML(true, 'inline', ['image', 'drawing'])}</div><div id="pNewBody"></div></div>
+          <div class="pnewf"><span class="muted">Ctrl+Invio per aggiungere</span><button type="button" class="btn primary small" data-a="nadd">Aggiungi</button></div></div>`}
         <div class="pnhint muted" id="pNHint" hidden></div>
         <div class="pnotes" id="pNotes"></div></div>
       <div class="frow muted" style="font-size:12.5px;border:0" id="pMeta"></div>
     </div></div>`;
-  P = { id, el, dirty: {}, editor: null, desc: null, sig: '', tab: '' };
+  P = { id, el, dirty: {}, editor: null, desc: null, sig: '', tab: '', newEd: null };
   const tIn = $('#pTitle', el);
   tIn.value = p.d.title || '';
   autosize(tIn);
@@ -890,21 +937,21 @@ export function renderDetail(el, id) {
   });
   tagIn.addEventListener('change', () => { if (tagIn.value && allTagCounts().some(([x]) => x === normTag(tagIn.value))) addTag(); });
   tagIn.addEventListener('blur', addTag);
-  $('#pNewNote', el).addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const v = e.target.value.trim();
-    if (!v || !store.canWrite()) return;
-    const k = $('#pNewKind', el).value;
-    // Istruzioni e contesto sono uno per progetto: se esiste già, il testo scritto va in fondo a quello.
-    const one = (k === 'istr' || k === 'ctx') && notesOf(id).find(n => n.d.k === k);
-    if (one) { store.update(one.id, d => { d.md = (d.md || '').trim() ? d.md.replace(/\s+$/, '') + '\n\n' + v : v; }); toast(`Aggiunto in fondo a «${one.d.t || CL_KINDS[k][1]}»`); }
-    else {
-      const n = store.create('pnote', id, { k, t: k === 'istr' && v.length > 60 ? CL_HEAD.istr : v, md: k === 'istr' && v.length > 60 ? v : '', done: false }, { first: !CL_KINDS[k] || k === 'dec' || k === 'log' });
-      if (k === 'istr' || k === 'ctx' || k === 'doc') { openNote = n; if (P) P.sig = ''; }
-    }
-    e.target.value = '';
-  });
+  // Nuova voce: titolo + testo con editor visuale (salva in Markdown). Invio nel titolo passa al testo, Ctrl+Invio aggiunge.
+  const nb = $('#pNewBody', el);
+  if (nb) {
+    P.newEd = new Editor(nb, { md: '', small: true, placeholder: 'Dettagli (facoltativi): elenchi, grassetto, link…', onOpenRef: openRef });
+    const box = $('.pnewx', el);
+    P.newEd.bindToolbar($('.pnewx .etools', el));
+    box.addEventListener('focusin', () => box.classList.add('on'));
+    box.addEventListener('focusout', () => setTimeout(() => { if (!box.contains(document.activeElement) && !document.querySelector('.cpop')) box.classList.remove('on'); }, 150));
+    $('#pNewNote', el).addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) addNew(id); else P.newEd.focusEnd();
+    });
+    nb.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); addNew(id); } }, true);
+  }
   $('#pNewAct', el).addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -921,6 +968,7 @@ export function renderDetail(el, id) {
   bindDropZone(el, () => id);
   el.onchange = e => onDetailChange(e, id);
   updateDetail(p);
+  migrateTodos(id);
   if (focusTitle === id) { focusTitle = null; setTimeout(() => $('#pTitle', el).focus(), 30); }
 }
 
@@ -982,25 +1030,24 @@ function notesHTML(ns) {
       return `<div class="pclg"><h5>${ic(CL_KINDS[k][0], 'sm')}${CL_HEAD[k]} <span class="cnt">${g.length > 1 ? g.length : ''}</span></h5>${g.map(noteHTML).join('')}</div>`;
     }).join('');
   }
-  const mine = ns.filter(n => !isCl(n));
-  if (!mine.length) return '<p class="muted pnempty">Ancora nessuna nota. Scrivi sopra la prima idea.</p>';
+  if (noteTab === 'todo') return ptasksHTML(P.id);
+  const mine = ns.filter(n => tabOf(n) === noteTab);
+  if (!mine.length) return `<p class="muted pnempty">Ancora nessuna nota. Scrivi qui sopra la prima.</p>`;
   return mine.map(noteHTML).join('');
 }
 /** Barra «Le mie note / Claude»: conteggi, tab attiva, tipi e suggerimento del campo di inserimento. */
 function updateTabs(el, ns) {
-  const cl = ns.filter(isCl).length;
-  $('#pNCount', el).textContent = (ns.length - cl) || '';
-  $('#pCCount', el).textContent = cl || '';
+  for (const t of TABS) { const c = $(`[data-tcnt="${t}"]`, el); if (c) c.textContent = (t === 'todo' ? projTasks(P.id).filter(x => !x.completed).length : ns.filter(n => tabOf(n) === t).length) || ''; }
   $$('[data-a=ntab]', el).forEach(b => { const on = b.dataset.tab === noteTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (P.tab === noteTab) return;
   P.tab = noteTab;
-  const kinds = noteTab === 'claude' ? CL_KINDS : KINDS;
-  const sel = $('#pNewKind', el);
-  sel.innerHTML = Object.entries(kinds).map(([k, [, l]]) => `<option value="${k}">${l}</option>`).join('');
-  if (noteTab === 'claude') sel.value = 'dec';
   const inp = $('#pNewNote', el);
-  inp.placeholder = noteTab === 'claude' ? 'Nuova voce per Claude (decisione, istruzioni…), poi Invio' : 'Nuova idea o nota, poi Invio';
-  inp.setAttribute('aria-label', inp.placeholder);
+  if (inp) {
+    inp.placeholder = TAB_PH[noteTab];
+    const sel = $('#pNewKind', el);
+    sel.hidden = noteTab !== 'claude';
+    if (noteTab === 'claude' && !sel.dataset.set) { sel.value = 'dec'; sel.dataset.set = '1'; }
+  }
   const h = $('#pNHint', el);
   h.hidden = noteTab !== 'claude';
   h.innerHTML = noteTab === 'claude' ? 'Claude legge tutto il progetto (anche le tue note) con <b>progetto_contesto</b> e scrive qui con <b>progetto_salva</b>. Le <b>Istruzioni</b> sono le regole che Claude deve seguire su questo progetto.' : '';
@@ -1026,7 +1073,7 @@ function updateDetail(p) {
   updateTabs(el, ns);
   // Le note si ridisegnano solo se cambia qualcosa di visibile e non stai scrivendo in una di loro.
   const box = $('#pNotes', el);
-  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, n.d.by, (n.d.atts || []).length, openNote === n.id ? '1' : (n.d.md || '')].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro() + '|' + noteTab;
+  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, n.d.by, (n.d.atts || []).length, openNote === n.id ? '1' : (n.d.md || '')].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro() + '|' + noteTab + '|' + (noteTab === 'todo' ? projTasks(p.id).map(t => [t.id, t.completed, t.parent_id, t.d.title, t.d.notes, t.d.star, JSON.stringify(t.d.due || null)].join('\u0001')).join('\u0002') : '');
   const ae = document.activeElement;
   const typing = ae && box.contains(ae) && ae.closest('input,textarea,select,[contenteditable=true]');
   if (sig !== P.sig && !typing) {
@@ -1084,7 +1131,10 @@ async function onDetailClick(e, id) {
     case 'menu': projectMenu(id); break;
     case 'tagcolor': pickTagColor(b.dataset.tag).then(ok => ok && app.render()); break;
     case 'tag-rm': if (store.canWrite()) store.update(id, d => { d.tags = (d.tags || []).filter(x => x !== b.dataset.tag); }); break;
-    case 'ntab': if (noteTab !== b.dataset.tab) { if (P && P.editor) P.editor.flush(); noteTab = b.dataset.tab; openNote = null; P.sig = ''; app.render(); } break;
+    case 'ntab': if (noteTab !== b.dataset.tab) { if (P && P.editor) P.editor.flush(); setNoteTab(b.dataset.tab); openNote = null; P.sig = ''; app.render(); } break;
+    case 'nadd': addNew(id); break;
+    case 'tcheck': toggleTask(b.closest('[data-tid]').dataset.tid); break;
+    case 'topen': app.go({ view: 'tasks', task: b.closest('[data-tid]').dataset.tid }); break;
     case 'nopen': if (P && P.editor) P.editor.flush(); openNote = openNote === nid ? null : nid; P.sig = ''; app.render(); break;
     case 'ndone': if (store.canWrite()) store.update(nid, d => { d.done = !d.done; }); break;
     case 'nkind': case 'nmenu': noteMenu(nid); break;
@@ -1119,6 +1169,33 @@ async function projectMenu(id) {
     if (c) store.update(id, d => { d.color = c === 'none' ? '' : c; });
   }
 }
+/** Crea la voce scritta nel riquadro «nuova» della linguetta aperta. Senza titolo, il titolo è la prima riga del testo. */
+function addNew(id) {
+  if (!P || !P.newEd || !store.canWrite()) return;
+  const el = P.el, tIn = $('#pNewNote', el);
+  let t = tIn.value.trim();
+  let md = P.newEd.getMd().trim();
+  if (!t && !md) { tIn.focus(); return; }
+  if (!t) {
+    const lines = md.split('\n');
+    t = mdText(lines.shift()).replace(/^[#>*\-\s]+/, '').trim().slice(0, 200) || 'Senza titolo';
+    md = lines.join('\n').trim();
+  }
+  const k = noteTab === 'claude' ? $('#pNewKind', el).value : noteTab;
+  if (k === 'todo') { newProjTask(id, t, md); tIn.value = ''; P.newEd.setMd(''); tIn.focus(); return; }
+  // Istruzioni e contesto sono uno per progetto: se esiste già, il nuovo testo va in fondo a quello.
+  const one = (k === 'istr' || k === 'ctx') && notesOf(id).find(n => n.d.k === k);
+  if (one) {
+    const add = md || t;
+    store.update(one.id, d => { d.md = (d.md || '').trim() ? d.md.replace(/\s+$/, '') + '\n\n' + add : add; });
+    toast(`Aggiunto in fondo a «${one.d.t || CL_KINDS[k][1]}»`);
+  } else {
+    store.create('pnote', id, { k, t, md, done: false }, { first: !CL_KINDS[k] || k === 'dec' || k === 'log' });
+  }
+  tIn.value = '';
+  P.newEd.setMd('');
+  tIn.focus();
+}
 /** Frase da mettere nel CLAUDE.md di un repo (o nelle istruzioni di un progetto Claude) per legarlo a questo progetto. */
 function copyClaudeLine(p) {
   const t = title(p);
@@ -1129,7 +1206,8 @@ async function noteMenu(nid) {
   const n = store.get(nid);
   if (!n) return;
   const a = await choose(n.d.t || 'Nota', [
-    ...Object.entries(KINDS).map(([k, [icn, l]]) => ({ label: (isCl(n) ? 'Sposta nelle mie note › ' : '') + l, icon: icn, value: 'k:' + k })),
+    ...(isCl(n) ? [{ label: 'Sposta in Note', icon: 'note', value: 'k:nota' }] : []),
+    { label: 'Trasforma in attività', icon: 'tasks', value: 'k:todo' },
     { sep: true },
     ...Object.entries(CL_KINDS).map(([k, [icn, l]]) => ({ label: (isCl(n) ? '' : 'Sposta in Claude › ') + l, icon: icn, value: 'k:' + k })),
     { sep: true },
@@ -1137,9 +1215,10 @@ async function noteMenu(nid) {
   ], { current: 'k:' + (n.d.k || 'nota') });
   if (!a || !store.canWrite()) return;
   if (a.startsWith('k:')) {
-    const k = a.slice(2), moved = !!CL_KINDS[k] !== isCl(n);
+    const k = a.slice(2);
+    if (k === 'todo') { newProjTask(n.parent_id, n.d.t || 'Senza titolo', n.d.md || ''); await store.trash(nid); toast('Ora è un\'attività collegata al progetto', 'Vai', () => { setNoteTab('todo'); if (P) P.sig = ''; app.render(); }); return; }
     store.update(nid, d => { d.k = k; if (k !== 'todo' && k !== 'dec') d.done = false; });
-    if (moved) toast(CL_KINDS[k] ? `Spostata in Claude › ${CL_KINDS[k][1]}` : 'Spostata nelle tue note', 'Vai', () => { noteTab = CL_KINDS[k] ? 'claude' : 'mine'; if (P) P.sig = ''; app.render(); });
+    toast(CL_KINDS[k] ? `Spostata in Claude › ${CL_KINDS[k][1]}` : `Spostata in ${TAB_LAB[k]}`, 'Vai', () => { setNoteTab(CL_KINDS[k] ? 'claude' : k); if (P) P.sig = ''; app.render(); });
     return;
   }
   if (a === 'del' && await confirmDialog('Eliminare la nota?', `«${esc(n.d.t || '')}» sarà eliminata.`, { ok: 'Elimina', danger: true })) {

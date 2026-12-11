@@ -94,6 +94,7 @@ function taskRow(t, opts = {}) {
     dueChip(d),
     d.repeat && d.repeat.every && d.repeat.every !== 'none' ? `<span class="chip">${ic('repeat')}${esc(REPEAT[d.repeat.every])}</span>` : '',
     !sub && kids.length ? `<span class="chip">${ic('sub')}${doneKids}/${kids.length}</span>` : '',
+    d.proj && store.get(d.proj) && store.alive(store.get(d.proj)) ? `<button class="chip" data-a="projopen" data-pid="${esc(d.proj)}" title="Apri il progetto">${ic('proj')}${esc(store.get(d.proj).d.title || 'Progetto')}</button>` : '',
     d.page ? `<span class="chip">${ic('page')}pagina</span>` : '',
     d.mail ? `<span class="chip mail">${ic('mail')}da email</span>` : '',
     (d.drawings || []).length ? `<span class="chip">${ic('sketch')}${d.drawings.length}</span>` : '',
@@ -161,6 +162,7 @@ async function sideAction(b) {
     case 'new-list': newList(); return true;
     case 'tagcolors': manageTagColors(allTagCounts()); return true;
     case 'tag': setFilter({ tag: F.tag === b.dataset.tag ? null : b.dataset.tag }); return true;
+    case 'projopen': app.go({ view: 'projects', proj: b.dataset.pid }); return true;
   }
   return false;
 }
@@ -847,6 +849,7 @@ export function renderDetail(el, id) {
       <div class="frow" style="align-items:flex-start">${ic('link')}<div class="grow" id="dAtts"></div></div>
       <div class="frow" style="align-items:flex-start">${ic('sketch')}<div class="grow"><div class="sketches" id="dSketches"></div>
         <button class="linkbtn needs-net" data-a="draw">${ic('pen', 'sm')}Nuovo disegno</button></div></div>
+      <div class="frow" id="dProjRow">${ic('proj')}<select id="dProj" class="needs-net" aria-label="Progetto collegato"></select><button class="ib" data-a="projopen2" id="dProjGo" aria-label="Apri il progetto" title="Apri il progetto">${ic('fwd', 'sm')}</button></div>
       <div class="frow" id="dPageRow">${ic('page')}<div class="grow" id="dPage"></div></div>
       <div class="frow muted" style="font-size:12.5px" id="dMeta"></div>
     </div></div>
@@ -865,6 +868,7 @@ export function renderDetail(el, id) {
   ti.addEventListener('input', () => { autosize(ti); T.titleDirty = true; if (!S.offline) saveTitle(id, ti.value); });
   ti.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ed.focusEnd(); } });
   $('#dTime', el).addEventListener('change', e => setDue(id, { time: e.target.value || null }));
+  $('#dProj', el).addEventListener('change', e => { if (store.canWrite()) store.update(id, d => { d.proj = e.target.value || null; }); });
   $('#dRepeat', el).addEventListener('change', e => { if (store.canWrite()) store.update(id, d => { d.repeat = { every: e.target.value, n: d.repeat && d.repeat.n || 1 }; if (e.target.value !== 'none' && !(d.due && d.due.date)) toast('Aggiungi una data: la ripetizione parte da lì.'); }); });
   $('#dEvery', el).addEventListener('change', e => { if (store.canWrite()) store.update(id, d => { d.repeat = { ...(d.repeat || { every: 'day' }), n: Math.max(1, Math.min(99, +e.target.value || 1)) }; }); });
   const tagIn = $('#dTagIn', el);
@@ -949,6 +953,15 @@ function updateDetail(t) {
   }
   const pg = d.page && store.get(d.page);
   $('#dPageRow', el).hidden = !pg;
+  // Progetto collegato: solo per le attività principali (le sotto-attività seguono la loro attività).
+  const pj = $('#dProj', el), projs = store.all('project').sort(store.bySort);
+  $('#dProjRow', el).hidden = sub || (!projs.length && !d.proj);
+  const psig = JSON.stringify([d.proj || '', projs.map(x => [x.id, x.d.title])]);
+  if (pj._s !== psig && document.activeElement !== pj) {
+    pj._s = psig;
+    pj.innerHTML = `<option value="">Nessun progetto</option>${projs.map(x => `<option value="${x.id}" ${x.id === d.proj ? 'selected' : ''}>${esc(x.d.title || 'Senza titolo')}</option>`).join('')}`;
+  }
+  $('#dProjGo', el).hidden = !(d.proj && store.get(d.proj));
   $('#dPage', el).innerHTML = pg ? `<button class="linkbtn" data-a="open-page">${ic('page', 'sm')}${esc(title(pg))}${!store.alive(pg) ? ' (nel cestino)' : ''}</button>` : '';
   $('#dMeta', el).textContent = `Creata ${fmtWhen(t.created_at)} · modificata ${fmtWhen(t.updated_at)}`;
   $('#dDone', el).textContent = t.completed ? 'Segna come da fare' : 'Segna come completata';
@@ -983,6 +996,7 @@ async function onDetailClick(e, id) {
   const t = store.get(id);
   switch (b.dataset.a) {
     case 'back': history.state && history.state.znk ? history.back() : app.go({ task: null }); break;
+    case 'projopen2': if (t && t.d.proj) app.go({ view: 'projects', proj: t.d.proj }); break;
     case 'close': app.go({ task: null }); break;
     case 'to-top': case 'to-bottom': moveEnd(id, b.dataset.a === 'to-top'); break;
     case 'tagcolor': pickTagColor(b.dataset.tag).then(ok => ok && app.render()); break;

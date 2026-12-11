@@ -332,7 +332,7 @@ class ZNK_Claude_Tools
                 'props' => ['elenco' => $s('Nome o id dell\'elenco; vuoto = tutti.'), 'stato' => $s('Predefinito: aperte.', ['enum' => ['aperte', 'completate', 'tutte']]), 'entro' => $s($date . ': solo attività con scadenza fino a questo giorno (comprese le scadute).'), 'tag' => $s('Solo attività con questo tag.')]],
             'attivita_crea' => ['title' => 'Crea attività', 'sec' => 'tasks', 'rw' => 'w',
                 'desc' => 'Crea una nuova attività. Senza elenco va nel primo elenco dell\'utente.',
-                'props' => ['titolo' => $s('Titolo dell\'attività.'), 'elenco' => $s('Nome o id dell\'elenco. Se il nome non esiste viene creato un nuovo elenco.'), 'note' => $s('Dettagli.'), 'scadenza' => $s($date), 'ora' => $s('Ora HH:MM (solo con scadenza).'), 'stella' => ['type' => 'boolean', 'description' => 'Segna come importante.'], 'tag' => $tags, 'sotto_attivita_di' => $s('Id dell\'attività di cui questa è una sotto-attività.')],
+                'props' => ['titolo' => $s('Titolo dell\'attività.'), 'elenco' => $s('Nome o id dell\'elenco. Se il nome non esiste viene creato un nuovo elenco.'), 'note' => $s('Dettagli.'), 'scadenza' => $s($date), 'ora' => $s('Ora HH:MM (solo con scadenza).'), 'stella' => ['type' => 'boolean', 'description' => 'Segna come importante.'], 'tag' => $tags, 'sotto_attivita_di' => $s('Id dell\'attività di cui questa è una sotto-attività.'), 'progetto' => $s('Collega l\'attività a questo progetto (nome o id): la vedrà anche nella linguetta Attività del progetto.')],
                 'req' => ['titolo']],
             'attivita_aggiorna' => ['title' => 'Aggiorna attività', 'sec' => 'tasks', 'rw' => 'w',
                 'desc' => 'Modifica un\'attività esistente: titolo, note, scadenza, stella, tag, elenco, oppure la segna completata / da fare. Indica solo i campi da cambiare.',
@@ -347,7 +347,7 @@ class ZNK_Claude_Tools
                 'props' => ['progetto' => $p_q, 'diario' => ['type' => 'integer', 'description' => 'Quante voci recenti del diario includere per intero (predefinito 5).']]],
             'progetto_salva' => ['title' => 'Salva nel progetto', 'sec' => 'projects', 'rw' => 'w',
                 'desc' => 'Quando l\'utente dice «salva sul progetto», «annota», «ricordati», «registra la decisione», o a fine sessione di lavoro: salva nell\'area di Claude del progetto (l\'equivalente dei file .md di contesto). Scegli «dove»: decisione (scelta presa e motivo; «sostituisce» marca superata una precedente), diario (lavoro fatto e prossimi passi, predefinito), contesto (stato attuale/architettura, da tenere aggiornato con modo modifica o sostituisci), documento (tema a sé, per titolo), istruzioni (solo se l\'utente lo chiede), nota/idea/todo (nota per l\'utente). Più voci insieme con «voci». Non toccare la descrizione del progetto per questo.',
-                'props' => ['progetto' => $p_q, 'dove' => $s('Dove salvare. Predefinito: diario.', ['enum' => ['decisione', 'diario', 'contesto', 'documento', 'istruzioni', 'nota', 'idea', 'todo']]), 'titolo' => $s('Titolo breve (per decisione e diario: se manca è la prima riga del testo; per documento: il nome, obbligatorio).'), 'testo' => $s('Testo in Markdown.'), 'modo' => $s('Per contesto, istruzioni e documento già esistenti. Predefinito: aggiungi.', ['enum' => ['aggiungi', 'sostituisci', 'modifica']]), 'cerca' => $s('Con modo «modifica»: testo esatto (presente una volta sola) da sostituire con «testo».'), 'sostituisce' => $s('Solo per decisione: id o titolo della decisione attiva che questa rende superata.'),
+                'props' => ['progetto' => $p_q, 'dove' => $s('Dove salvare. Predefinito: diario. todo = attività vera collegata al progetto.', ['enum' => ['decisione', 'diario', 'contesto', 'documento', 'istruzioni', 'nota', 'todo']]), 'titolo' => $s('Titolo breve (per decisione e diario: se manca è la prima riga del testo; per documento: il nome, obbligatorio).'), 'testo' => $s('Testo in Markdown.'), 'modo' => $s('Per contesto, istruzioni e documento già esistenti. Predefinito: aggiungi.', ['enum' => ['aggiungi', 'sostituisci', 'modifica']]), 'cerca' => $s('Con modo «modifica»: testo esatto (presente una volta sola) da sostituire con «testo».'), 'sostituisce' => $s('Solo per decisione: id o titolo della decisione attiva che questa rende superata.'),
                     'voci' => ['type' => 'array', 'description' => 'Più salvataggi in una chiamata, ognuno con dove, titolo, testo, modo, cerca, sostituisce.', 'items' => ['type' => 'object', 'properties' => ['dove' => $s('Come sopra.'), 'titolo' => $s('Titolo.'), 'testo' => $s('Testo.'), 'modo' => $s('aggiungi, sostituisci o modifica.'), 'cerca' => $s('Per modifica.'), 'sostituisce' => $s('Per decisione.')]]]]],
             'progetto_leggi' => ['title' => 'Leggi progetto', 'sec' => 'projects', 'rw' => 'r',
                 'desc' => 'Scheda completa di un progetto in JSON (con tutte le voci del diario e gli id): descrizione, campi, note dell\'utente, area di Claude (istruzioni, contesto, documenti, decisioni, diario), azioni, riunioni e decisioni dalle riunioni. Per il contesto di lavoro preferisci progetto_contesto.',
@@ -361,8 +361,8 @@ class ZNK_Claude_Tools
                 'props' => ['progetto' => $s('Nome o id del progetto.'), 'titolo' => $s('Nuovo titolo.'), 'descrizione' => $s('Nuova descrizione (sostituisce la precedente).'), 'tag' => $tags, 'campi' => ['type' => 'object', 'description' => 'Campi da cambiare per nome, es. {"Stato":"Concluso"}.', 'additionalProperties' => ['type' => 'string']]],
                 'req' => ['progetto']],
             'progetto_nota_aggiungi' => ['title' => 'Aggiungi nota al progetto', 'sec' => 'projects', 'rw' => 'w',
-                'desc' => 'Aggiunge tra le note dell\'utente una nota, un\'idea o una cosa da fare, quando l\'utente vuole una nota sua. Per decisioni, diario di lavoro e contesto usa progetto_salva.',
-                'props' => ['progetto' => $s('Nome o id del progetto.'), 'tipo' => $s('Predefinito: nota.', ['enum' => ['nota', 'idea', 'todo']]), 'titolo' => $s('Titolo breve.'), 'testo' => $s('Testo (Markdown).')],
+                'desc' => 'Aggiunge una nota tra le note dell\'utente, o (tipo todo) un\'attività collegata al progetto, quando l\'utente vuole una nota o una cosa da fare sua. Per decisioni, diario di lavoro e contesto usa progetto_salva.',
+                'props' => ['progetto' => $s('Nome o id del progetto.'), 'tipo' => $s('Predefinito: nota. todo crea un\'attività vera (Attività › «Progetti») collegata al progetto.', ['enum' => ['nota', 'todo']]), 'titolo' => $s('Titolo breve.'), 'testo' => $s('Testo (Markdown).')],
                 'req' => ['progetto', 'titolo']],
             'progetto_nota_aggiorna' => ['title' => 'Aggiorna nota del progetto', 'sec' => 'projects', 'rw' => 'w',
                 'desc' => 'Modifica una voce esistente del progetto per id (da progetto_contesto o progetto_leggi): titolo, testo, fatto (per da fare) o superata (fatto=true per una decisione). Le note dell\'utente si possono modificare solo se l\'utente lo ha permesso.',
@@ -634,8 +634,8 @@ class ZNK_Claude_Tools
     // ===================== Progetti: ricerca tollerante e area di Claude =====================
 
     /** Tipi delle note di progetto (kind 'pnote', campo k): le prime tre sono dell'utente, le altre l'area di Claude. */
-    const PK_USER = ['idea' => 'idea', 'nota' => 'nota', 'todo' => 'da fare'];
-    const PK = ['idea' => 'idea', 'nota' => 'nota', 'todo' => 'da fare', 'istr' => 'istruzioni', 'ctx' => 'contesto', 'doc' => 'documento', 'dec' => 'decisione', 'log' => 'diario'];
+    const PK_USER = ['idea' => 'nota', 'nota' => 'nota', 'todo' => 'da fare'];
+    const PK = ['idea' => 'nota', 'nota' => 'nota', 'todo' => 'da fare', 'istr' => 'istruzioni', 'ctx' => 'contesto', 'doc' => 'documento', 'dec' => 'decisione', 'log' => 'diario'];
     const LAST_META = 'znk_claude_lastproj';
 
     private static function pk($d)
@@ -757,6 +757,9 @@ class ZNK_Claude_Tools
         if (isset($all[$t['parent']]) && $all[$t['parent']]['kind'] === 'task') {
             $o['sotto_attivita_di'] = $t['parent'];
         }
+        if (!empty($d['proj'])) {
+            $o['progetto_id'] = $d['proj'];
+        }
         $o['modificata'] = self::upd($t);
         return $o;
     }
@@ -844,6 +847,10 @@ class ZNK_Claude_Tools
         }
         $star = !empty($a['stella']);
         $d = ['title' => $title, 'notes' => self::text($a, 'note'), 'star' => $star, 'starredAt' => $star ? (int) round(microtime(true) * 1000) : null, 'due' => $due, 'repeat' => ['every' => 'none'], 'tags' => self::tags($a)];
+        if (self::str($a, 'progetto') !== '' && $sub === '') {
+            $data->need('projects');
+            $d['proj'] = self::proj($a, $data)['id'];
+        }
         $id = self::new_task($data, $parent, $d, $due);
         $all = $data->all('tasks');
         return ['creata' => self::task_out($all[$id], $all)];
@@ -1150,6 +1157,19 @@ class ZNK_Claude_Tools
         usort($cl['diario'], $newest);
         $o['note'] = $notes;
         $o['claude'] = $cl;
+        if ($data->can('tasks')) {
+            $all = $data->all('tasks');
+            $ts = [];
+            foreach ($all as $t) {
+                if ($t['kind'] === 'task' && isset($t['d']['proj']) && $t['d']['proj'] === $p['id']) {
+                    $ts[] = self::task_out($t, $all);
+                }
+            }
+            usort($ts, function ($a, $b) {
+                return (int) $a['completata'] - (int) $b['completata'];
+            });
+            $o['attivita'] = $ts;
+        }
         $o['azioni'] = self::proj_acts($p, $data, $flags);
         if ($data->can('meetings')) {
             $ms = [];
@@ -1250,10 +1270,14 @@ class ZNK_Claude_Tools
     public static function t_progetto_nota_aggiungi($a, ZNK_Claude_Data $data)
     {
         $p = self::proj($a, $data);
-        $k = in_array(self::str($a, 'tipo'), ['idea', 'nota', 'todo'], true) ? self::str($a, 'tipo') : 'nota';
+        $k = self::str($a, 'tipo') === 'todo' ? 'todo' : 'nota';
         $t = self::str($a, 'titolo', 500);
         if ($t === '') {
             throw new ZNK_Claude_Err('Serve il titolo.');
+        }
+        if ($k === 'todo') {
+            $tid = self::proj_task($p, $t, self::text($a, 'testo'), $data);
+            return ['aggiunta' => ['id' => $tid, 'tipo' => 'attività collegata', 'titolo' => $t], 'progetto' => self::title($p)];
         }
         $id = ZNK_Claude_Data::uuid();
         $data->save($id, 'pnote', ['k' => $k, 't' => $t, 'md' => self::text($a, 'testo'), 'done' => false, 'by' => 'claude'], ['parent_id' => $p['id'], 'sort' => self::first_sort(self::children($data->all('projects'), $p['id'], 'pnote'))]);
@@ -1308,8 +1332,20 @@ class ZNK_Claude_Tools
         } else {
             throw new ZNK_Claude_Err("«dove» non valido: «{$raw}». Usa: decisione, diario, contesto, documento, istruzioni, nota, idea, todo.");
         }
+        if ($k === 'idea') {
+            $k = 'nota';
+        }
         $txt = self::text($v, 'testo');
         $tit = self::str($v, 'titolo', 300);
+        if ($k === 'todo') {
+            $t = $tit !== '' ? $tit : self::first_line($txt, 300);
+            $md = $tit !== '' ? $txt : trim(substr(trim($txt), strlen(strtok(trim($txt), "\n"))));
+            if ($t === '') {
+                throw new ZNK_Claude_Err('Niente da salvare: manca «testo».');
+            }
+            $tid = self::proj_task($p, $t, $md, $data);
+            return ['dove' => 'Attività collegate (elenco «Progetti»)', 'id' => $tid, 'titolo' => $t, 'esito' => 'creata'];
+        }
         $mode = in_array(self::str($v, 'modo'), ['aggiungi', 'sostituisci', 'modifica'], true) ? self::str($v, 'modo') : '';
         $find = isset($v['cerca']) && is_string($v['cerca']) ? str_replace("\r\n", "\n", $v['cerca']) : '';
         if (trim($txt) === '' && $tit === '') {
@@ -1377,6 +1413,31 @@ class ZNK_Claude_Tools
         return $res;
     }
 
+    /** Crea un'attività vera (Attività › elenco «Progetti») collegata al progetto: è il «da fare» del progetto. */
+    private static function proj_task($p, $title, $notes, ZNK_Claude_Data $data)
+    {
+        if (!$data->can('tasks', true)) {
+            throw new ZNK_Claude_Err('Le cose da fare del progetto sono attività: serve il permesso di scrittura su Attività (ZNoteKeeper › Impostazioni › Claude › Permessi).');
+        }
+        $lists = $data->kind('tasks', 'list');
+        $lid = null;
+        foreach ($lists as $l) {
+            if (!empty($l['d']['projList'])) {
+                $lid = $l['id'];
+            }
+        }
+        if (!$lid) {
+            $l = self::find($lists, 'Progetti', 'elenco', true);
+            $lid = $l ? $l['id'] : null;
+        }
+        if (!$lid) {
+            $lid = ZNK_Claude_Data::uuid();
+            $data->save($lid, 'list', ['title' => 'Progetti', 'projList' => true], ['parent_id' => null, 'sort' => self::last_sort($lists)]);
+        }
+        $d = ['title' => $title, 'notes' => $notes, 'star' => false, 'starredAt' => null, 'due' => null, 'repeat' => ['every' => 'none'], 'tags' => [], 'proj' => $p['id']];
+        return self::new_task($data, $lid, $d, null);
+    }
+
     public static function t_progetto_salva($a, ZNK_Claude_Data $data)
     {
         $p = self::proj($a, $data);
@@ -1424,7 +1485,7 @@ class ZNK_Claude_Tools
             '- **contesto** — stato attuale, architettura, dove sta cosa, comandi: tienilo AGGIORNATO (modo «modifica» con «cerca», o «sostituisci» con il testo completo), non accodare cronologia.',
             '- **documento** — un tema a sé (es. «Architettura», «API»), identificato dal titolo.',
             '- **istruzioni** — solo se l\'utente ti chiede esplicitamente di cambiare le regole.',
-            '- **nota / idea / todo** — solo se l\'utente vuole una nota sua.',
+            '- **nota** — solo se l\'utente vuole una nota sua; **todo** — una cosa da fare: diventa un\'attività (Attività › «Progetti») collegata al progetto.',
             'Mai salvare decisioni o diario nella descrizione. Dopo aver salvato, di\' all\'utente dove.'];
         return implode("\n", $head) . "\n" . self::md_project($o, $n) . "\n" . implode("\n", $tail);
     }
@@ -2253,7 +2314,23 @@ class ZNK_Claude_Tools
         if (trim($o['descrizione']) !== '') {
             $sec('Descrizione (dell\'utente)', [trim($o['descrizione'])]);
         }
-        $sec('Note dell\'utente (idee, note, cose da fare)', array_map([__CLASS__, 'md_note'], $o['note']));
+        $sec('Note dell\'utente', array_map([__CLASS__, 'md_note'], $o['note']));
+        if (!empty($o['attivita'])) {
+            $open = array_values(array_filter($o['attivita'], function ($t) {
+                return !$t['completata'];
+            }));
+            $sec('Attività collegate (' . count($open) . ' aperte di ' . count($o['attivita']) . ')', array_map(function ($t) {
+                $m = [];
+                if (!empty($t['scadenza'])) {
+                    $m[] = 'scadenza ' . $t['scadenza'];
+                }
+                if (!empty($t['elenco'])) {
+                    $m[] = 'elenco «' . $t['elenco'] . '»';
+                }
+                $m[] = 'id `' . $t['id'] . '`';
+                return '- [' . ($t['completata'] ? 'x' : ' ') . '] ' . $t['titolo'] . ' — ' . implode(' · ', $m) . (!empty($t['note']) ? "\n  " . self::indent($t['note'], '  ') : '');
+            }, $o['attivita']));
+        }
         if ($cl['contesto'] && trim(isset($cl['contesto']['testo']) ? $cl['contesto']['testo'] : '') !== '') {
             $sec('Contesto (memoria di lavoro di Claude) — agg. ' . $cl['contesto']['modificato'] . ' · id `' . $cl['contesto']['id'] . '`', [trim($cl['contesto']['testo'])]);
         }
