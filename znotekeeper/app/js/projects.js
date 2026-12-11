@@ -19,6 +19,14 @@ import { AST, actState, setActState, projMeetings, meetLabel, rubrica, colorOf, 
 const TYPES = { testo: 'Testo', numero: 'Numero', data: 'Data', link: 'Link', scelta: 'Scelta', gruppo: 'Gruppo (solo titolo)' };
 const DEF_FIELDS = [{ id: 'stato', name: 'Stato', type: 'scelta', opts: ['Idea', 'In corso', 'In pausa', 'Concluso'] }];
 const KINDS = { idea: ['bulb', 'Idea'], nota: ['note', 'Nota'], todo: ['todo', 'Da fare'] };
+// Area di Claude (3.13.0): l'equivalente dei file .md di contesto. Stesso kind 'pnote', distinto dal campo k.
+// d.by = 'claude' lo imposta il connettore quando scrive; per le decisioni d.done = superata.
+const CL_KINDS = { istr: ['book', 'Istruzioni'], ctx: ['md', 'Contesto'], doc: ['page', 'Documento'], dec: ['flag', 'Decisione'], log: ['history', 'Diario di lavoro'] };
+const CL_ORDER = ['istr', 'ctx', 'doc', 'dec', 'log'];
+const CL_HEAD = { istr: 'Istruzioni per Claude', ctx: 'Contesto', doc: 'Documenti', dec: 'Decisioni', log: 'Diario di lavoro' };
+const isCl = n => !!CL_KINDS[n.d.k];
+const kindOf = k => KINDS[k] || CL_KINDS[k] || KINDS.nota;
+const byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
 const COLORS = [['', 'Nessuno'], ['#E5534B', 'Rosso'], ['#E8912D', 'Arancione'], ['#D9B42A', 'Giallo'], ['#3FA46A', 'Verde'],
   ['#2AA198', 'Verde acqua'], ['#3B82F6', 'Blu'], ['#8B5CF6', 'Viola'], ['#E05BA6', 'Rosa'], ['#8A949E', 'Grigio']];
 // Colori delle scelte: la prima viola, poi verde, arancione, grigio… (come gli stati Idea, In corso, In pausa, Concluso).
@@ -801,6 +809,7 @@ export function manageStates(fid, back) {
 let P = null;           // dettaglio aperto
 let focusTitle = null;  // progetto appena creato: il cursore va nel titolo
 let openNote = null;    // nota con il testo aperto
+let noteTab = 'mine';   // 'mine' (note dell'utente) o 'claude' (area di Claude)
 const saveKey = (id, k, v) => { const it = store.get(id); if (it && it.d && it.d[k] !== v) store.update(id, d => { d[k] = v; }); };
 // Un salvataggio ritardato per campo: titolo e descrizione scritti di seguito non si cancellano a vicenda.
 const SAVERS = { title: debounce(saveKey, 600) };
@@ -839,13 +848,16 @@ export function renderDetail(el, id) {
         <div class="pxboard" id="pActs"></div></div>
       <div class="psec" id="pDecSec" hidden><h4>${ic('flag', 'sm')}Decisioni dalle riunioni <span class="cnt" id="pDCount"></span></h4><div class="pdecs" id="pDecs"></div></div>
       <div class="psec"><h4>${ic('link', 'sm')}Allegati <span class="cnt" id="pACount"></span></h4><div id="pAtts"></div></div>
-      <div class="psec"><h4>Note e idee <span class="cnt" id="pNCount"></span></h4>
-        <div class="pnew needs-net"><input id="pNewNote" placeholder="Nuova idea o nota, poi Invio" aria-label="Nuova nota o idea" autocomplete="off" enterkeyhint="done">
-          <select id="pNewKind" aria-label="Tipo">${Object.entries(KINDS).map(([k, [, l]]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+      <div class="psec"><div class="pntabs" role="tablist">
+          <button role="tab" data-a="ntab" data-tab="mine">Le mie note <span class="cnt" id="pNCount"></span></button>
+          <button role="tab" data-a="ntab" data-tab="claude" title="Istruzioni, contesto, decisioni e diario che Claude legge e scrive tramite il connettore">${ic('md', 'sm')}Claude <span class="cnt" id="pCCount"></span></button></div>
+        <div class="pnew needs-net"><input id="pNewNote" autocomplete="off" enterkeyhint="done">
+          <select id="pNewKind" aria-label="Tipo"></select></div>
+        <div class="pnhint muted" id="pNHint" hidden></div>
         <div class="pnotes" id="pNotes"></div></div>
       <div class="frow muted" style="font-size:12.5px;border:0" id="pMeta"></div>
     </div></div>`;
-  P = { id, el, dirty: {}, editor: null, desc: null, sig: '' };
+  P = { id, el, dirty: {}, editor: null, desc: null, sig: '', tab: '' };
   const tIn = $('#pTitle', el);
   tIn.value = p.d.title || '';
   autosize(tIn);
@@ -883,7 +895,14 @@ export function renderDetail(el, id) {
     e.preventDefault();
     const v = e.target.value.trim();
     if (!v || !store.canWrite()) return;
-    store.create('pnote', id, { k: $('#pNewKind', el).value, t: v, md: '', done: false }, { first: true });
+    const k = $('#pNewKind', el).value;
+    // Istruzioni e contesto sono uno per progetto: se esiste già, il testo scritto va in fondo a quello.
+    const one = (k === 'istr' || k === 'ctx') && notesOf(id).find(n => n.d.k === k);
+    if (one) { store.update(one.id, d => { d.md = (d.md || '').trim() ? d.md.replace(/\s+$/, '') + '\n\n' + v : v; }); toast(`Aggiunto in fondo a «${one.d.t || CL_KINDS[k][1]}»`); }
+    else {
+      const n = store.create('pnote', id, { k, t: k === 'istr' && v.length > 60 ? CL_HEAD.istr : v, md: k === 'istr' && v.length > 60 ? v : '', done: false }, { first: !CL_KINDS[k] || k === 'dec' || k === 'log' });
+      if (k === 'istr' || k === 'ctx' || k === 'doc') { openNote = n; if (P) P.sig = ''; }
+    }
     e.target.value = '';
   });
   $('#pNewAct', el).addEventListener('keydown', e => {
@@ -931,17 +950,17 @@ function propsHTML(p) {
         <div class="pgbox">${kids.length ? kids.map(rowOf).join('') : '<p class="muted pgempty">Nessun campo nel gruppo: rientra un campo in «Gestisci campi».</p>'}</div></div>`;
     }).join('');
 }
-function notesHTML(ns) {
-  if (!ns.length) return '<p class="muted pnempty">Ancora nessuna nota. Scrivi sopra la prima idea.</p>';
-  return ns.map(n => {
-    const [icn, lab] = KINDS[n.d.k] || KINDS.nota;
-    const todo = n.d.k === 'todo';
-    const open = openNote === n.id;
-    const body = mdText(n.d.md || '').trim();
-    return `<div class="pnote k-${esc(n.d.k || 'nota')} ${todo && n.d.done ? 'done' : ''} ${open ? 'open' : ''}" data-nid="${n.id}">
+function noteHTML(n) {
+  const [icn, lab] = kindOf(n.d.k);
+  const tick = n.d.k === 'todo' || n.d.k === 'dec';
+  const open = openNote === n.id;
+  const body = mdText(n.d.md || '').trim();
+  const tip = n.d.k === 'dec' ? (n.d.done ? 'Superata: tocca per riattivarla' : 'Attiva: tocca per segnarla superata') : (n.d.done ? 'Fatta' : 'Da fare');
+  return `<div class="pnote k-${esc(n.d.k || 'nota')} ${tick && n.d.done ? 'done' : ''} ${open ? 'open' : ''}" data-nid="${n.id}">
       <div class="pnrow">
-        <button class="pkind needs-net" data-a="${todo ? 'ndone' : 'nkind'}" aria-label="${todo ? (n.d.done ? 'Segna da fare' : 'Segna fatta') : 'Tipo: ' + lab}" title="${todo ? (n.d.done ? 'Fatta' : 'Da fare') : lab}">${ic(todo && n.d.done ? 'check' : icn, 'sm')}</button>
+        <button class="pkind needs-net" data-a="${tick ? 'ndone' : 'nkind'}" aria-label="${tick ? tip : 'Tipo: ' + lab}" title="${tick ? tip : lab}">${ic(n.d.k === 'todo' && n.d.done ? 'check' : icn, 'sm')}</button>
         <input class="pnt" data-nt="${n.id}" value="${esc(n.d.t || '')}" aria-label="${lab}" placeholder="${lab}" ${ro() ? 'readonly' : ''}>
+        ${n.d.by === 'claude' ? '<span class="pby" title="Scritta da Claude tramite il connettore">Claude</span>' : ''}
         ${!open && (n.d.atts || []).length ? `<span class="pnac" title="Allegati">${ic('link', 'sm')}${n.d.atts.length}</span>` : ''}
         <span class="pwhen">${n.created_at ? esc(fmtWhen(n.created_at)) : ''}</span>
         <button class="ib" data-a="nopen" aria-label="${open ? 'Chiudi i dettagli' : 'Dettagli'}" aria-expanded="${open}" title="Dettagli">${ic('chev', 'sm')}</button>
@@ -950,7 +969,41 @@ function notesHTML(ns) {
       ${!open && body ? `<div class="pnsnip editor small" data-a="nopen" title="Apri per modificare">${mdToHtml(n.d.md)}</div>` : ''}
       ${open ? `<div class="pned"><div class="pntools"></div><div class="pnmd"></div></div><div class="pnatts" data-owner="${n.id}"></div>` : ''}
     </div>`;
-  }).join('');
+}
+function notesHTML(ns) {
+  if (noteTab === 'claude') {
+    const cl = ns.filter(isCl);
+    if (!cl.length) return '<p class="muted pnempty">Qui Claude tiene la sua memoria del progetto: istruzioni, contesto, decisioni e diario di lavoro. Si riempie quando gli chiedi di salvare sul progetto; puoi scrivere anche tu, a partire dalle Istruzioni.</p>';
+    return CL_ORDER.map(k => {
+      let g = cl.filter(n => n.d.k === k);
+      if (!g.length) return '';
+      if (k === 'dec' || k === 'log') g = g.sort(byNewest);
+      if (k === 'dec') g = [...g.filter(n => !n.d.done), ...g.filter(n => n.d.done)];
+      return `<div class="pclg"><h5>${ic(CL_KINDS[k][0], 'sm')}${CL_HEAD[k]} <span class="cnt">${g.length > 1 ? g.length : ''}</span></h5>${g.map(noteHTML).join('')}</div>`;
+    }).join('');
+  }
+  const mine = ns.filter(n => !isCl(n));
+  if (!mine.length) return '<p class="muted pnempty">Ancora nessuna nota. Scrivi sopra la prima idea.</p>';
+  return mine.map(noteHTML).join('');
+}
+/** Barra «Le mie note / Claude»: conteggi, tab attiva, tipi e suggerimento del campo di inserimento. */
+function updateTabs(el, ns) {
+  const cl = ns.filter(isCl).length;
+  $('#pNCount', el).textContent = (ns.length - cl) || '';
+  $('#pCCount', el).textContent = cl || '';
+  $$('[data-a=ntab]', el).forEach(b => { const on = b.dataset.tab === noteTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  if (P.tab === noteTab) return;
+  P.tab = noteTab;
+  const kinds = noteTab === 'claude' ? CL_KINDS : KINDS;
+  const sel = $('#pNewKind', el);
+  sel.innerHTML = Object.entries(kinds).map(([k, [, l]]) => `<option value="${k}">${l}</option>`).join('');
+  if (noteTab === 'claude') sel.value = 'dec';
+  const inp = $('#pNewNote', el);
+  inp.placeholder = noteTab === 'claude' ? 'Nuova voce per Claude (decisione, istruzioni…), poi Invio' : 'Nuova idea o nota, poi Invio';
+  inp.setAttribute('aria-label', inp.placeholder);
+  const h = $('#pNHint', el);
+  h.hidden = noteTab !== 'claude';
+  h.innerHTML = noteTab === 'claude' ? 'Claude legge tutto il progetto (anche le tue note) con <b>progetto_contesto</b> e scrive qui con <b>progetto_salva</b>. Le <b>Istruzioni</b> sono le regole che Claude deve seguire su questo progetto.' : '';
 }
 
 function updateDetail(p) {
@@ -970,10 +1023,10 @@ function updateDetail(p) {
     + projTagsOf(p).filter(x => !(d.tags || []).includes(x)).map(x => `<span class="chip tag" data-a="tagcolor" data-tag="${esc(x)}" title="Dal testo del progetto · tocca per il colore"${tc(x)}>#${esc(x)}</span>`).join('');
   $('#pTagList', el).innerHTML = allTagCounts().filter(([x]) => !(d.tags || []).includes(x)).map(([x]) => `<option value="${esc(x)}">`).join('');
   const ns = notesOf(p.id);
-  $('#pNCount', el).textContent = ns.length || '';
+  updateTabs(el, ns);
   // Le note si ridisegnano solo se cambia qualcosa di visibile e non stai scrivendo in una di loro.
   const box = $('#pNotes', el);
-  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, (n.d.atts || []).length, openNote === n.id ? '1' : (n.d.md || '')].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro();
+  const sig = ns.map(n => [n.id, n.d.k, n.d.t, n.d.done, n.d.by, (n.d.atts || []).length, openNote === n.id ? '1' : (n.d.md || '')].join('\u0001')).join('\u0002') + '|' + openNote + '|' + ro() + '|' + noteTab;
   const ae = document.activeElement;
   const typing = ae && box.contains(ae) && ae.closest('input,textarea,select,[contenteditable=true]');
   if (sig !== P.sig && !typing) {
@@ -1031,6 +1084,7 @@ async function onDetailClick(e, id) {
     case 'menu': projectMenu(id); break;
     case 'tagcolor': pickTagColor(b.dataset.tag).then(ok => ok && app.render()); break;
     case 'tag-rm': if (store.canWrite()) store.update(id, d => { d.tags = (d.tags || []).filter(x => x !== b.dataset.tag); }); break;
+    case 'ntab': if (noteTab !== b.dataset.tab) { if (P && P.editor) P.editor.flush(); noteTab = b.dataset.tab; openNote = null; P.sig = ''; app.render(); } break;
     case 'nopen': if (P && P.editor) P.editor.flush(); openNote = openNote === nid ? null : nid; P.sig = ''; app.render(); break;
     case 'ndone': if (store.canWrite()) store.update(nid, d => { d.done = !d.done; }); break;
     case 'nkind': case 'nmenu': noteMenu(nid); break;
@@ -1048,6 +1102,7 @@ async function projectMenu(id) {
     ...(laneField() ? [{ label: `${laneField().name}: aggiungi, colori, nascondi…`, icon: 'eye', value: 'states' }] : []),
     { label: 'Colore', icon: 'circle', value: 'color' },
     { label: 'Duplica progetto', icon: 'copy', value: 'dup' },
+    { label: 'Copia riga per CLAUDE.md', icon: 'md', value: 'cmd', hint: 'Collega un repo o un progetto Claude a questo progetto' },
     { sep: true },
     { label: 'Elimina progetto', icon: 'trash', value: 'del', danger: true },
   ]);
@@ -1057,22 +1112,36 @@ async function projectMenu(id) {
   else if (a === 'fields') manageFields();
   else if (a === 'states') manageStates(laneField().id);
   else if (a === 'dup') duplicate(id);
+  else if (a === 'cmd') copyClaudeLine(p);
   else if (a === 'del') removeProject(id);
   else if (a === 'color') {
     const c = await choose('Colore del progetto', COLORS.map(([v, l]) => ({ value: v || 'none', label: l, html: `<span class="pdot big" style="--pc:${v || 'var(--line)'}"></span><span>${esc(l)}</span>` })), { current: p.d.color || 'none' });
     if (c) store.update(id, d => { d.color = c === 'none' ? '' : c; });
   }
 }
+/** Frase da mettere nel CLAUDE.md di un repo (o nelle istruzioni di un progetto Claude) per legarlo a questo progetto. */
+function copyClaudeLine(p) {
+  const t = title(p);
+  const txt = `## Contesto in ZNoteKeeper\nIl contesto di questo lavoro è nel progetto «${t}» di ZNoteKeeper (id ${p.id}).\n- All'inizio di ogni sessione chiama progetto_contesto con progetto «${t}» e rispetta le Istruzioni che contiene.\n- Quando prendi una decisione, a fine sessione o quando ti dico «salva sul progetto», usa progetto_salva (decisione, diario, contesto) su «${t}».\n`;
+  navigator.clipboard.writeText(txt).then(() => toast('Copiata: incollala nel CLAUDE.md del repo o nelle istruzioni del progetto Claude.'), () => toast('Copia non riuscita.'));
+}
 async function noteMenu(nid) {
   const n = store.get(nid);
   if (!n) return;
   const a = await choose(n.d.t || 'Nota', [
-    ...Object.entries(KINDS).map(([k, [icn, l]]) => ({ label: l, icon: icn, value: 'k:' + k })),
+    ...Object.entries(KINDS).map(([k, [icn, l]]) => ({ label: (isCl(n) ? 'Sposta nelle mie note › ' : '') + l, icon: icn, value: 'k:' + k })),
+    { sep: true },
+    ...Object.entries(CL_KINDS).map(([k, [icn, l]]) => ({ label: (isCl(n) ? '' : 'Sposta in Claude › ') + l, icon: icn, value: 'k:' + k })),
     { sep: true },
     { label: 'Elimina', icon: 'trash', value: 'del', danger: true },
   ], { current: 'k:' + (n.d.k || 'nota') });
   if (!a || !store.canWrite()) return;
-  if (a.startsWith('k:')) { store.update(nid, d => { d.k = a.slice(2); }); return; }
+  if (a.startsWith('k:')) {
+    const k = a.slice(2), moved = !!CL_KINDS[k] !== isCl(n);
+    store.update(nid, d => { d.k = k; if (k !== 'todo' && k !== 'dec') d.done = false; });
+    if (moved) toast(CL_KINDS[k] ? `Spostata in Claude › ${CL_KINDS[k][1]}` : 'Spostata nelle tue note', 'Vai', () => { noteTab = CL_KINDS[k] ? 'claude' : 'mine'; if (P) P.sig = ''; app.render(); });
+    return;
+  }
   if (a === 'del' && await confirmDialog('Eliminare la nota?', `«${esc(n.d.t || '')}» sarà eliminata.`, { ok: 'Elimina', danger: true })) {
     if (openNote === nid) { openNote = null; if (P) P.editor = null; }
     await store.trash(nid);

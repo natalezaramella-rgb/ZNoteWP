@@ -941,6 +941,17 @@ button.chip.tag:hover{filter:brightness(.96)}
 .pnew input{flex:1;min-width:0;border:0;background:transparent;outline:none;min-height:38px;color:var(--ink)}
 .pnew select{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:4px 6px;min-height:34px}
 .pnotes{display:flex;flex-direction:column;gap:8px}
+.pntabs{display:flex;gap:4px;margin:0 0 10px;border-bottom:1px solid var(--line)}
+.pntabs button{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;font-size:14px;padding:8px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;cursor:pointer;min-height:40px}
+.pntabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.pntabs .cnt{font-weight:500}
+.pnhint{font-size:12.5px;margin:-4px 2px 10px;line-height:1.45}
+.pclg{display:flex;flex-direction:column;gap:8px}
+.pclg+.pclg{margin-top:10px}
+.pclg h5{display:flex;align-items:center;gap:6px;margin:2px 2px 0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.pby{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;color:var(--s4);background:color-mix(in srgb,var(--s4) 14%,transparent);white-space:nowrap}
+.k-dec .pkind{color:var(--s3);background:color-mix(in srgb,var(--s3) 15%,transparent)}
+.k-istr .pkind,.k-ctx .pkind,.k-doc .pkind,.k-log .pkind{color:var(--s4);background:color-mix(in srgb,var(--s4) 13%,transparent)}
 .pnempty{font-size:13.5px;margin:4px 0}
 .pnote{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .pnote.open{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
