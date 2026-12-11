@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.12.0
+Stable tag: 3.13.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -285,3 +285,12 @@ formattato (un tocco apre l'editor); elenco e Kanban dei progetti e le righe del
 codice e colori. Negli editor il Markdown scritto a mano (**grassetto**, *corsivo*, `codice`, ~~barrato~~) diventa
 formattazione appena chiuso, e il testo incollato con Markdown (titoli, elenchi, tabelle, link) viene riconosciuto.
 Un a capo singolo resta un a capo (come scrive Claude).
+
+Versione 3.13.0: i Progetti diventano la memoria di lavoro di Claude (l'equivalente dei file .md di contesto). Nel
+dettaglio del progetto due schede: «Le mie note» (idee, note, cose da fare dell'utente) e «Claude» (Istruzioni per
+Claude, Contesto, Documenti, registro delle Decisioni con stato attiva/superata, Diario di lavoro). Le voci scritte da
+Claude portano l'etichetta «Claude», messa dal server. Dal menu di una nota «Sposta in Claude › …», dal menu del
+progetto «Copia riga per CLAUDE.md». Connettore: progetto_contesto (tutto il progetto in un Markdown, con le regole su
+dove salvare), progetto_salva (decisione, diario, contesto, documento, istruzioni; più voci insieme; aggiungi,
+sostituisci o modifica), progetto_nota_aggiorna; nome del progetto anche approssimato o omesso (ultimo usato). Claude non
+modifica descrizione e note dell'utente, salvo opzione in Impostazioni › Claude.

@@ -150,6 +150,7 @@ async function onChange(e) {
   if (t.id === 'zmin') { await Z.setMinutes(+t.value); return; }
   if (t.dataset.gskip) { if (store.canWrite()) { await G.setSkip(t.dataset.gskip, !t.checked); paint(el); } return; }
   if (t.id === 'zbio') { t.checked = !t.checked; if (await Z.toggleBio(!local.zbio)) local.zbio = !local.zbio; paint(el); return; }
+  if (t.id === 'clEditMine') { if (store.canWrite()) store.update('settings', d => { d.claudeEditMine = t.checked; }); else t.checked = !t.checked; return; }
   if (t.id === 'autolock') { if (store.canWrite()) store.update('settings', d => { d.autolock = +t.value; }); return; }
   if (t.id === 'mMode') {
     if (!store.canWrite()) return;
