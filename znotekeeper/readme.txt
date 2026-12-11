@@ -1,7 +1,7 @@
 === ZNoteKeeper ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 3.13.0
+Stable tag: 3.14.0
 License: GPLv2 or later
 
 Diario (gruppi › sezioni › pagine) e attività in stile Google Tasks, cifrati nel browser, usabili come app (PWA) su telefono e PC.
@@ -294,3 +294,11 @@ progetto «Copia riga per CLAUDE.md». Connettore: progetto_contesto (tutto il p
 dove salvare), progetto_salva (decisione, diario, contesto, documento, istruzioni; più voci insieme; aggiungi,
 sostituisci o modifica), progetto_nota_aggiorna; nome del progetto anche approssimato o omesso (ultimo usato). Claude non
 modifica descrizione e note dell'utente, salvo opzione in Impostazioni › Claude.
+
+Versione 3.14.0: nel progetto tre linguette, Note, Attività e Claude (via il menu a tendina Idea/Nota/Da fare). Ogni
+linguetta ha il suo riquadro per una nuova voce: titolo più testo con editor visuale (Ctrl+Invio aggiunge). Le idee sono
+diventate note. «Attività» mostra le attività vere collegate al progetto (d.proj), senza copie: si creano nell'elenco
+«Progetti» delle Attività, si completano da tutte e due le parti, e nel dettaglio di un'attività si sceglie o si apre il
+progetto collegato. I vecchi «Da fare» dei progetti diventano attività collegate alla prima apertura dei Progetti.
+Connettore: progetto_salva dove=todo e progetto_nota_aggiungi tipo=todo creano attività collegate; attivita_crea accetta
+«progetto»; progetto_contesto elenca le attività collegate.
